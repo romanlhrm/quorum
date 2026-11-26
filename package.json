@@ -9,7 +9,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "review": "bun src/cli/review.ts",
-    "eval": "bun src/cli/eval.ts"
+    "eval": "bun src/cli/eval.ts",
+    "mutate": "bun scripts/mutate.ts"
   },
   "engines": {
     "bun": ">=1.1.0"
