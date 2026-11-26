@@ -31,6 +31,14 @@ describe("dedupeWithinConcern", () => {
       { ...a, lineStart: 10, lineEnd: 15, severity: "high", rationale: "ra\nrb", reviewerConfidence: 0.9, suggestedFix: "fix" },
     ]);
   });
+  test("dedupeWithinConcern keeps the survivor's hunkIndex", () => {
+    const a = { ...f("a", "correctness", 10, 12), hunkIndex: 2 };
+    const b = { ...f("b", "correctness", 11, 13), hunkIndex: 5 };
+    const out = dedupeWithinConcern([a, b]);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.id).toBe("a");
+    expect(out[0]!.hunkIndex).toBe(2);
+  });
   test("keeps the first-seen order and does not merge same-concern findings in another file or on disjoint lines", () => {
     const other = { ...f("b", "correctness", 10, 12), file: "b.ts" };
     const out = dedupeWithinConcern([f("a", "correctness", 10, 12), other, f("c", "correctness", 13, 14), f("d", "correctness", 11, 11)]);

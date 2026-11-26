@@ -101,12 +101,14 @@ describe("runReview — partial failure", () => {
     expect(report.findings.some((f) => f.concern === "correctness")).toBe(true);
   });
 
-  test("a failing verifier keeps its finding flagged unverified (lose a bug > silence)", async () => {
-    const provider = scripted({ failOn: (req) => req.role === "verifier" });
+  test("a failed verifier keeps its finding", async () => {
+    const planItems = [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }];
+    const provider = scripted({ planItems, failOn: (req) => req.role === "verifier" });
     const { report } = await runReview(diff, { ...deps(), provider });
+    expect(report.findings.length).toBe(1);
+    expect(report.findings[0]!.verdict.unverified).toBe(true);
+    expect(report.findings[0]!.keptBy).toContain("unverified-fallback");
     expect(report.runStatus).toBe("partial");
-    expect(report.findings.every((f) => f.verdict.unverified)).toBe(true);
-    expect(report.findings.every((f) => f.keptBy.includes("unverified-fallback"))).toBe(true);
   });
 });
 
@@ -160,6 +162,33 @@ describe("runReview: a run that reviewed nothing is failed", () => {
     expect(report.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 2 });
     expect(report.failedNodes.filter((n) => n.type === "plan-item")).toHaveLength(1);
     expect(report.findings.length).toBeGreaterThan(0);
+  });
+
+  test("a reviewer node whose hunk is not found does not count as reviewed", async () => {
+    // Two file sections share one path: the first has no hunks, the second has one. The planner
+    // lists the second's hunk as (app.ts, 0), but the reviewer lookup lands on the first section.
+    const shadowed = parseDiff(
+      [
+        "diff --git a/app.ts b/app.ts",
+        "old mode 100644",
+        "new mode 100755",
+        "diff --git a/app.ts b/app.ts",
+        "--- a/app.ts",
+        "+++ b/app.ts",
+        "@@ -1,2 +1,2 @@",
+        " const a = 1;",
+        "-const b = 1;",
+        "+const b = 2;",
+      ].join("\n"),
+    );
+    const provider = scripted({ planItems: [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }] });
+    const { report, trace } = await runReview(shadowed, { ...deps(), provider });
+    expect(report.coverage).toEqual({ plannedTasks: 1, reviewedTasks: 0 });
+    expect(report.runStatus).toBe("failed");
+    const gaps = report.failedNodes.filter((n) => n.type === "reviewer");
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]!.reason).toBe("hunk not found");
+    expect(trace.find((r) => r.type === "reviewer")?.status).toBe("failed");
   });
 
   test("a verifier failure alone leaves the run partial, because the reviewers did return", async () => {

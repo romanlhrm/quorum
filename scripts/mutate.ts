@@ -8,12 +8,8 @@ import { join } from "node:path";
 
 interface M { id: string; file: string; find: string; replace: string }
 
-// Mutants known to survive today. Later hardening tasks remove ids as tests kill them.
-const KNOWN_SURVIVORS = new Set([
-  "planner-reviews-binary",
-  "render-unverified-flag-hidden",
-  "pricing-unknown-model-nonzero",
-]);
+// Mutants known to survive today. None: every row is killed. Add an id here only with a written reason.
+const KNOWN_SURVIVORS = new Set<string>();
 
 const MUTS: M[] = [
   { id: "keep-threshold-lt-to-lte", file: "src/domain/agents/decide-keep.ts", find: "verdict.verifierConfidence < cfg.confidenceThreshold", replace: "verdict.verifierConfidence <= cfg.confidenceThreshold" },

@@ -196,6 +196,31 @@ describe("renderReportMarkdown names what dropped each finding", () => {
   });
 });
 
+describe("renderReportMarkdown flags an unverified finding", () => {
+  const withVerdict = (unverified: boolean) =>
+    renderReportMarkdown(
+      aggregate({
+        runId: "run-flag",
+        diffSummary: { files: 1, hunks: 1 },
+        items: [{ finding: finding("u", "critical", 10), verdict: { ...verdict("u", "upheld"), unverified } }],
+        failedNodes: [],
+        cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+        latencyMs: 1,
+        tiering: {},
+        cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+        coverage: { plannedTasks: 1, reviewedTasks: 1 },
+      }),
+    );
+
+  test("the report marks an unverified finding", () => {
+    expect(withVerdict(true)).toContain("unverified (verifier failed)");
+  });
+
+  test("a verified finding carries no unverified mark", () => {
+    expect(withVerdict(false)).not.toContain("unverified (verifier failed)");
+  });
+});
+
 describe("renderTraceSummary", () => {
   const trace: TraceRecord[] = [
     { runId: "r", nodeId: "planner", type: "planner", parentNodeIds: [], concern: null, target: null, model: "claude-opus-4-8", effort: null, inputSummary: "2 hunks", outputSummary: "3 tasks", tokens: { input: 500, output: 80 }, latencyMs: 900, attempts: 1, status: "success", error: null, startedAt: 0, endedAt: 900, providerMode: "replay" },

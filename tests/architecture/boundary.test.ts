@@ -32,10 +32,27 @@ describe("hexagonal boundary — the domain depends only inward", () => {
     }
   });
 
-  test("no domain file imports node:fs or other IO builtins", () => {
-    const io = /from\s+["']node:(fs|os|path|crypto|http|https|net|child_process)["']/;
+  test("no domain file imports node:fs or other IO builtins, with or without the node: prefix", () => {
+    const io = /from\s+["'](node:)?(fs|os|path|crypto|http|https|net|child_process)["']/;
+    expect('import { readFileSync } from "node:fs";').toMatch(io);
+    for (const name of ["fs", "path", "os", "crypto", "http", "https", "net", "child_process"]) {
+      expect(`import x from "${name}";`).toMatch(io);
+    }
+    expect('import { z } from "zod";').not.toMatch(io);
+    expect('import { a } from "./fs-helpers.ts";').not.toMatch(io);
     for (const file of domainFiles) {
       expect(readFileSync(file, "utf8")).not.toMatch(io);
+    }
+  });
+
+  test("no domain file reads the clock directly", () => {
+    const clock = /\bDate\.now\(|\bnew Date\(/;
+    expect("const t = Date.now();").toMatch(clock);
+    expect("const d = new Date(0);").toMatch(clock);
+    expect("deps.clock.now()").not.toMatch(clock);
+    expect("const updated = 1;").not.toMatch(clock);
+    for (const file of domainFiles) {
+      expect(readFileSync(file, "utf8")).not.toMatch(clock);
     }
   });
 

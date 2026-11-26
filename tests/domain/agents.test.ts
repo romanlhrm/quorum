@@ -88,6 +88,46 @@ describe("planner", () => {
   });
 });
 
+describe("planner and binary files", () => {
+  test("a file marked binary is never planned even when the diff carries a hunk for it", async () => {
+    const mixed = parseDiff(
+      [
+        "diff --git a/x.bin b/x.bin",
+        "Binary files a/x.bin and b/x.bin differ",
+        "@@ -1,1 +1,1 @@",
+        "-old",
+        "+new",
+        "diff --git a/app.ts b/app.ts",
+        "--- a/app.ts",
+        "+++ b/app.ts",
+        "@@ -1,2 +1,2 @@",
+        " const a = 1;",
+        "-const b = 1;",
+        "+const b = 2;",
+      ].join("\n"),
+    );
+    expect(mixed.files[0]!.binary).toBe(true);
+    expect(mixed.files[0]!.hunks).toHaveLength(1);
+    let prompt = "";
+    const { tasks, refused } = await plan(
+      mixed,
+      fake(
+        {
+          items: [
+            { file: "x.bin", hunkIndex: 0, concerns: ["security"], reason: "x" },
+            { file: "app.ts", hunkIndex: 0, concerns: ["correctness"], reason: "x" },
+          ],
+        },
+        (r) => (prompt = r.user),
+      ),
+    );
+    expect(prompt).not.toContain("x.bin");
+    expect(prompt).toContain("app.ts");
+    expect(tasks.map((t) => t.id)).toEqual(["t:app.ts#0:correctness"]);
+    expect(refused).toEqual([{ file: "x.bin", hunkIndex: 0 }]);
+  });
+});
+
 describe("reviewer", () => {
   const task = { id: "t:app.ts#0:security", file: "app.ts", hunkIndex: 0, concern: "security" as const };
   const hunk = twoHunkDiff.files[0]!.hunks[0]!;
