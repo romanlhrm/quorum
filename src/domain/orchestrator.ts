@@ -13,7 +13,7 @@ import type { Clock } from "./ports/clock.ts";
 import { FatalProviderError, type LLMProvider } from "./ports/llm-provider.ts";
 import type { Concern } from "./schemas/common.ts";
 import type { RawFinding } from "./schemas/finding.ts";
-import type { Cost, FailedNode } from "./schemas/report.ts";
+import type { Cost, Coverage, FailedNode } from "./schemas/report.ts";
 import type { ReviewReport } from "./schemas/report.ts";
 import type { ReviewTask } from "./schemas/review-plan.ts";
 import type { NodeType, TraceRecord, TraceStatus } from "./schemas/trace.ts";
@@ -102,7 +102,17 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   let tasks: ReviewTask[] = [];
   let plannerOk = true;
   try {
-    tasks = await plan(diff, planObs.provider);
+    const planned = await plan(diff, planObs.provider);
+    tasks = planned.tasks;
+    for (const r of planned.refused) {
+      failedNodes.push({
+        nodeId: `plan:${r.file}#${r.hunkIndex}`,
+        type: "plan-item",
+        concern: null,
+        file: r.file,
+        reason: `plan item refused: no hunk ${r.hunkIndex} in ${r.file}`,
+      });
+    }
   } catch (e) {
     if (e instanceof FatalProviderError) throw e;
     plannerOk = false;
@@ -128,7 +138,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   );
 
   if (!plannerOk) {
-    return finish([], failedNodes, { runId, diffSummary, usage, tiering, cfg, runStart, clock, trace, record });
+    return finish([], failedNodes, { runId, diffSummary, coverage: { plannedTasks: 0, reviewedTasks: 0 }, usage, tiering, cfg, runStart, clock, trace, record });
   }
 
   // 2. REVIEW (parallel) ----------------------------------------------------
@@ -139,6 +149,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   const findingsByNode = new Map<string, RawFinding[]>();
   // The scheduler swallows a throw from exec, so a fatal error is kept here and rethrown after the phase.
   let fatal: FatalProviderError | undefined;
+  let reviewedTasks = 0;
 
   await runScheduler(reviewerNodes, concurrency, async (node) => {
     const hunk = hunkByIndex(diff, node.task.file, node.task.hunkIndex);
@@ -152,6 +163,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
     try {
       const findings = await review(node.task, hunk, obs.provider);
       findingsByNode.set(node.id, findings);
+      reviewedTasks += 1;
       account(obs.calls[0], "reviewer");
       record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.task.concern, outputSummary: `${findings.length} finding(s)`, start, end: clock.now() }));
       return "success";
@@ -204,7 +216,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   if (fatal) throw fatal;
 
   const items = deduped.map((finding) => ({ finding, verdict: verdictByFinding.get(finding.id)! }));
-  return finish(items, failedNodes, { runId, diffSummary, usage, tiering, cfg, runStart, clock, trace, record });
+  return finish(items, failedNodes, { runId, diffSummary, coverage: { plannedTasks: tasks.length, reviewedTasks }, usage, tiering, cfg, runStart, clock, trace, record });
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -249,6 +261,7 @@ function traceFor(a: TraceArgs): Omit<TraceRecord, "runId"> {
 interface FinishCtx {
   runId: string;
   diffSummary: { files: number; hunks: number };
+  coverage: Coverage;
   usage: CallMeta[];
   tiering: Record<string, string>;
   cfg: KeepConfig;
@@ -281,6 +294,7 @@ function finish(
     diffSummary: ctx.diffSummary,
     items,
     failedNodes,
+    coverage: ctx.coverage,
     cost: sumCost(ctx.usage),
     latencyMs: aggStart - ctx.runStart,
     tiering: ctx.tiering,
@@ -294,7 +308,7 @@ function finish(
       concern: null,
       target: null,
       meta: undefined,
-      status: report.runStatus === "partial" ? "partial" : "success",
+      status: report.runStatus,
       error: null,
       inputSummary: `${items.length} verified finding(s)`,
       outputSummary: `${report.findings.length} kept, ${report.droppedFindings.length} dropped`,

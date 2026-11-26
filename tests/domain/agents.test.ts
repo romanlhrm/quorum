@@ -50,7 +50,8 @@ describe("planner", () => {
         { file: "app.ts", hunkIndex: 1, concerns: ["performance"], reason: "hot loop" },
       ],
     });
-    const tasks = await plan(twoHunkDiff, provider);
+    const { tasks, refused } = await plan(twoHunkDiff, provider);
+    expect(refused).toEqual([]);
     expect(tasks.map((t) => `${t.hunkIndex}:${t.concern}`).sort()).toEqual([
       "0:correctness",
       "0:security",
@@ -68,12 +69,22 @@ describe("planner", () => {
     expect(req!.user).toContain("const b = 2;");
   });
 
-  test("ignores plan items that reference a hunk that does not exist", async () => {
-    const tasks = await plan(
+  test("refuses plan items that reference a hunk or a file that does not exist", async () => {
+    const { tasks, refused } = await plan(
       twoHunkDiff,
-      fake({ items: [{ file: "app.ts", hunkIndex: 9, concerns: ["correctness"], reason: "x" }] }),
+      fake({
+        items: [
+          { file: "app.ts", hunkIndex: 9, concerns: ["correctness", "security"], reason: "x" },
+          { file: "ghost.ts", hunkIndex: 0, concerns: ["correctness"], reason: "x" },
+          { file: "app.ts", hunkIndex: 1, concerns: ["performance"], reason: "x" },
+        ],
+      }),
     );
-    expect(tasks).toEqual([]);
+    expect(tasks.map((t) => t.id)).toEqual(["t:app.ts#1:performance"]);
+    expect(refused).toEqual([
+      { file: "app.ts", hunkIndex: 9 },
+      { file: "ghost.ts", hunkIndex: 0 },
+    ]);
   });
 });
 

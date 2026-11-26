@@ -25,6 +25,7 @@ const report = aggregate({
   latencyMs: 4567,
   tiering: { planner: "claude-opus-4-8", reviewer: "claude-sonnet-4-6" },
   cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+  coverage: { plannedTasks: 3, reviewedTasks: 2 },
 });
 
 describe("renderReportMarkdown", () => {
@@ -54,6 +55,85 @@ describe("renderReportMarkdown", () => {
   test("reports cost and latency", () => {
     expect(md).toContain("1200");
     expect(md).toContain("4567");
+  });
+
+  test("the header shows how many planned tasks were reviewed, and the gap heading carries a plain count", () => {
+    expect(md).toContain("Reviewed 2 of 3 planned tasks");
+    expect(md).toContain("## Coverage gaps (1)");
+  });
+});
+
+describe("renderReportMarkdown when nothing was reviewed", () => {
+  const run = (failedNodes: Parameters<typeof aggregate>[0]["failedNodes"], plannedTasks: number) =>
+    renderReportMarkdown(
+      aggregate({
+        runId: "run-none",
+        diffSummary: { files: 1, hunks: 1 },
+        items: [],
+        failedNodes,
+        cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+        latencyMs: 1,
+        tiering: {},
+        cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+        coverage: { plannedTasks, reviewedTasks: 0 },
+      }),
+    );
+
+  test("a failed planner: says nothing was reviewed, gives the planner error, never claims findings were verified away", () => {
+    const md = run([{ nodeId: "planner", type: "planner", concern: null, file: null, reason: "planner exploded" }], 0);
+    expect(md).toContain("**Status:** failed");
+    expect(md).toContain("Nothing was reviewed.");
+    expect(md).toContain("planner exploded");
+    expect(md).not.toContain("Reviewed 0 of 0 planned tasks");
+    expect(md).not.toContain("No findings survived verification.");
+    expect(md).not.toContain("The planner selected nothing for review.");
+  });
+
+  test("every reviewer failed: the reason counts the failed reviewers against the planned tasks", () => {
+    const md = run(
+      [
+        { nodeId: "t:a#0:security", type: "reviewer", concern: "security", file: "a.ts", reason: "r1" },
+        { nodeId: "t:a#0:correctness", type: "reviewer", concern: "correctness", file: "a.ts", reason: "r2" },
+      ],
+      2,
+    );
+    expect(md).toContain("Nothing was reviewed.");
+    expect(md).toContain("no reviewer succeeded (2 of 2 failed)");
+    expect(md).toContain("Reviewed 0 of 2 planned tasks");
+    expect(md).toContain("## Coverage gaps (2)");
+  });
+
+  test("only refused plan items: the reason says every plan item was refused and the item is listed", () => {
+    const md = run([{ nodeId: "plan:a.ts#9", type: "plan-item", concern: null, file: "a.ts", reason: "no hunk 9 in a.ts" }], 0);
+    expect(md).toContain("Nothing was reviewed.");
+    expect(md).toContain("every plan item was refused");
+    expect(md).toContain("no hunk 9 in a.ts");
+  });
+
+  test("a success run with zero tasks says the planner selected nothing, not that findings were verified away", () => {
+    const md = run([], 0);
+    expect(md).toContain("**Status:** success");
+    expect(md).toContain("The planner selected nothing for review.");
+    expect(md).not.toContain("Nothing was reviewed.");
+    expect(md).not.toContain("No findings survived verification.");
+  });
+
+  test("a success run that reviewed tasks and kept nothing still says no findings survived", () => {
+    const md = renderReportMarkdown(
+      aggregate({
+        runId: "run-clean",
+        diffSummary: { files: 1, hunks: 1 },
+        items: [],
+        failedNodes: [],
+        cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+        latencyMs: 1,
+        tiering: {},
+        cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+        coverage: { plannedTasks: 2, reviewedTasks: 2 },
+      }),
+    );
+    expect(md).toContain("No findings survived verification.");
+    expect(md).not.toContain("The planner selected nothing for review.");
   });
 });
 
@@ -91,6 +171,7 @@ describe("renderReportMarkdown groups the same issue seen by two concerns", () =
     latencyMs: 1,
     tiering: {},
     cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+    coverage: { plannedTasks: 3, reviewedTasks: 3 },
   });
   const md = renderReportMarkdown(twoLens);
 

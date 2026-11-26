@@ -32,14 +32,26 @@ export async function main(
     return 2;
   }
 
-  const raw = readFileSync(file, "utf8");
+  let raw: string;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch (e) {
+    process.stderr.write(`cannot read diff file ${file}: ${e instanceof Error ? e.message : String(e)}\n`);
+    return 2;
+  }
   const diff = parseDiff(raw);
-  if (diff.files.length === 0) {
+  if (!diff.files.some((f) => !f.binary && f.hunks.length > 0)) {
     process.stderr.write("no reviewable files in diff (empty or binary-only)\n");
     return 1;
   }
 
-  const mode = resolveMode(env);
+  let mode: ReturnType<typeof resolveMode>;
+  try {
+    mode = resolveMode(env);
+  } catch (e) {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    return 2;
+  }
   const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
   const runId = `run-${createHash("sha256").update(raw, "utf8").digest("hex").slice(0, 8)}`;
   const clock = mode === "replay" ? counterClock() : systemClock;

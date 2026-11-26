@@ -38,7 +38,13 @@ export async function main(
   deps: { provider?: LLMProvider } = {},
 ): Promise<number> {
   const cases = loadCases(env["DATASET_DIR"] ?? DATASET_DIR);
-  const mode = resolveMode(env);
+  let mode: ReturnType<typeof resolveMode>;
+  try {
+    mode = resolveMode(env);
+  } catch (e) {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    return 2;
+  }
   const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
   const clock = mode === "replay" ? counterClock() : systemClock;
 

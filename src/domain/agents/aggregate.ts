@@ -1,6 +1,6 @@
 import type { Severity } from "../schemas/common.ts";
 import type { RawFinding } from "../schemas/finding.ts";
-import type { Cost, DiffSummary, FailedNode, ReviewReport, RunStatus } from "../schemas/report.ts";
+import type { Cost, Coverage, DiffSummary, FailedNode, ReviewReport, RunStatus } from "../schemas/report.ts";
 import type { VerifiedFinding, VerifierVerdict } from "../schemas/verdict.ts";
 import { decideKeep, type KeepConfig } from "./decide-keep.ts";
 
@@ -67,6 +67,7 @@ export interface AggregateInput {
   readonly diffSummary: DiffSummary;
   readonly items: ReadonlyArray<{ finding: RawFinding; verdict: VerifierVerdict }>;
   readonly failedNodes: FailedNode[];
+  readonly coverage: Coverage;
   readonly cost: Cost;
   readonly latencyMs: number;
   readonly tiering: Record<string, string>;
@@ -83,8 +84,10 @@ function bySeverityThenLocation(a: VerifiedFinding, b: VerifiedFinding): number 
 /**
  * Pure: turn verified findings into the final report. Computes each finding's
  * cross-concern vote count, applies the keep decision, splits kept vs dropped
- * (dropped retained for transparency), and derives the run status — partial if
- * any node failed, success otherwise. Never calls a model.
+ * (dropped retained for transparency), and derives the run status: failed when
+ * the planner failed or tasks (or refused plan items) existed and no reviewer
+ * returned, partial if any node failed, success otherwise. A planner that
+ * selected nothing is success. Never calls a model.
  */
 export function aggregate(input: AggregateInput): ReviewReport {
   const all = input.items.map((i) => i.finding);
@@ -101,7 +104,10 @@ export function aggregate(input: AggregateInput): ReviewReport {
   kept.sort(bySeverityThenLocation);
   dropped.sort(bySeverityThenLocation);
 
-  const runStatus: RunStatus = input.failedNodes.length > 0 ? "partial" : "success";
+  const plannerFailed = input.failedNodes.some((n) => n.type === "planner");
+  const refusedItems = input.failedNodes.filter((n) => n.type === "plan-item").length;
+  const nothingReviewed = plannerFailed || (input.coverage.plannedTasks + refusedItems > 0 && input.coverage.reviewedTasks === 0);
+  const runStatus: RunStatus = nothingReviewed ? "failed" : input.failedNodes.length > 0 ? "partial" : "success";
 
   return {
     runId: input.runId,
@@ -110,6 +116,7 @@ export function aggregate(input: AggregateInput): ReviewReport {
     findings: kept,
     droppedFindings: dropped,
     failedNodes: input.failedNodes,
+    coverage: input.coverage,
     cost: input.cost,
     latencyMs: input.latencyMs,
     tiering: input.tiering,

@@ -75,3 +75,115 @@ describe("CLI exit code 3 on a fixture error", () => {
     expect(err).toContain("PROVIDER=live");
   });
 });
+
+/** A provider whose planner answers `items` and whose other roles are never reached, or one that throws a plain Error. */
+function plannerOnly(items: unknown[]): LLMProvider {
+  return {
+    async complete(req, schema) {
+      if (req.role !== "planner") throw new Error(`unexpected ${req.role} call`);
+      const parsed = { items };
+      return {
+        parsed: schema.parse(parsed),
+        raw: JSON.stringify(parsed),
+        usage: { inputTokens: 1, outputTokens: 1 },
+        latencyMs: 1,
+        model: "m",
+        stopReason: "end_turn",
+        attempts: 1,
+        providerMode: "replay",
+      };
+    },
+  };
+}
+
+const plainFailure: LLMProvider = {
+  async complete() {
+    throw new Error("planner transport down");
+  },
+};
+
+describe("CLI exit codes", () => {
+  const writeDiff = (name: string, lines: string[]): string => {
+    const path = join(dir, name);
+    writeFileSync(path, lines.join("\n"));
+    return path;
+  };
+
+  test("review main() returns 2 with a usage line when there is no argument", async () => {
+    expect(await reviewMain([], {})).toBe(2);
+    expect(err).toContain("usage");
+  });
+
+  test("review main() returns 2 for a diff file that does not exist", async () => {
+    expect(await reviewMain([join(dir, "missing.diff")], {})).toBe(2);
+    expect(out).toBe("");
+    expect(err).toContain("missing.diff");
+  });
+
+  test("review main() returns 2 for an unknown PROVIDER", async () => {
+    expect(await reviewMain(["examples/demo.diff"], { PROVIDER: "bogus" })).toBe(2);
+    expect(out).toBe("");
+    expect(err).toContain("bogus");
+  });
+
+  test("eval main() returns 2 for an unknown PROVIDER", async () => {
+    expect(await evalMain([], { PROVIDER: "bogus" })).toBe(2);
+    expect(out).toBe("");
+    expect(err).toContain("bogus");
+  });
+
+  test("review main() returns 1 for an empty diff", async () => {
+    expect(await reviewMain([writeDiff("empty.diff", [""])], {})).toBe(1);
+    expect(err).toContain("no reviewable files");
+  });
+
+  test("review main() returns 1 for a binary-only diff, which never reaches the planner", async () => {
+    const path = writeDiff("binary.diff", [
+      "diff --git a/img.png b/img.png",
+      "index 1111111..2222222 100644",
+      "Binary files a/img.png and b/img.png differ",
+      "",
+    ]);
+    expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
+    expect(err).toContain("no reviewable files");
+    expect(out).toBe("");
+  });
+
+  test("review main() returns 1 for a rename-only diff, and the message does not say the planner selected nothing", async () => {
+    const path = writeDiff("rename.diff", [
+      "diff --git a/old.ts b/new.ts",
+      "similarity index 100%",
+      "rename from old.ts",
+      "rename to new.ts",
+      "",
+    ]);
+    expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
+    expect(err).toContain("no reviewable files");
+    expect(`${out}${err}`.toLowerCase()).not.toContain("selected nothing");
+    expect(out).toBe("");
+  });
+
+  test("review main() returns 1 for a planner that throws a plain Error, and the report says nothing was reviewed", async () => {
+    expect(await reviewMain(["examples/demo.diff"], {}, { provider: plainFailure })).toBe(1);
+    expect(out).toContain("**Status:** failed");
+    expect(out).toContain("Nothing was reviewed.");
+    expect(out).toContain("planner transport down");
+  });
+
+  test("review main() returns 0 for a planner that selected nothing, and the report says so", async () => {
+    expect(await reviewMain(["examples/demo.diff"], {}, { provider: plannerOnly([]) })).toBe(0);
+    expect(out).toContain("**Status:** success");
+    expect(out).toContain("The planner selected nothing for review.");
+  });
+
+  test("review main() returns 1 when the only plan item names a hunk that is not in the diff", async () => {
+    const provider = plannerOnly([{ file: "src/users.ts", hunkIndex: 9, concerns: ["security"], reason: "x" }]);
+    expect(await reviewMain(["examples/demo.diff"], {}, { provider })).toBe(1);
+    expect(out).toContain("every plan item was refused");
+  });
+
+  test("review main() returns 0 for the committed demo diff replayed from the committed fixtures", async () => {
+    expect(await reviewMain(["examples/demo.diff"], {})).toBe(0);
+    expect(out).toContain("**Status:** success");
+  });
+});

@@ -42,11 +42,15 @@ function buildPrompt(hunks: EnumeratedHunk[]): string {
  * Decompose a diff into review tasks. The planner picks the applicable concerns
  * PER hunk (variable topology), and the code expands each (hunk × concern) into
  * one task with a deterministic id. Items referencing a hunk that does not exist
- * are dropped defensively.
+ * are refused and returned, so the caller can list them as coverage gaps.
  */
-export async function plan(diff: Diff, provider: LLMProvider, opts: { maxTokens?: number } = {}): Promise<ReviewTask[]> {
+export async function plan(
+  diff: Diff,
+  provider: LLMProvider,
+  opts: { maxTokens?: number } = {},
+): Promise<{ tasks: ReviewTask[]; refused: Array<{ file: string; hunkIndex: number }> }> {
   const hunks = enumerateHunks(diff);
-  if (hunks.length === 0) return [];
+  if (hunks.length === 0) return { tasks: [], refused: [] };
 
   const result = await provider.complete(
     { role: "planner", system: PLANNER_SYSTEM, user: buildPrompt(hunks), maxTokens: opts.maxTokens ?? 4096 },
@@ -55,11 +59,15 @@ export async function plan(diff: Diff, provider: LLMProvider, opts: { maxTokens?
 
   const known = new Set(hunks.map((h) => `${h.file}#${h.hunkIndex}`));
   const tasks: ReviewTask[] = [];
+  const refused: Array<{ file: string; hunkIndex: number }> = [];
   for (const item of result.parsed.items) {
-    if (!known.has(`${item.file}#${item.hunkIndex}`)) continue;
+    if (!known.has(`${item.file}#${item.hunkIndex}`)) {
+      refused.push({ file: item.file, hunkIndex: item.hunkIndex });
+      continue;
+    }
     for (const concern of item.concerns) {
       tasks.push({ id: `t:${item.file}#${item.hunkIndex}:${concern}`, file: item.file, hunkIndex: item.hunkIndex, concern });
     }
   }
-  return tasks;
+  return { tasks, refused };
 }

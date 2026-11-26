@@ -53,6 +53,7 @@ describe("aggregate", () => {
     latencyMs: 1234,
     tiering: { planner: "claude-opus-4-8" },
     cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+    coverage: { plannedTasks: 3, reviewedTasks: 3 },
   };
 
   const items = [
@@ -84,6 +85,38 @@ describe("aggregate", () => {
       failedNodes: [{ nodeId: "n", type: "reviewer", concern: "security", file: "a.ts", reason: "timeout" }],
     });
     expect(withFail.runStatus).toBe("partial");
+  });
+
+  describe("run status when nothing was reviewed", () => {
+    const planner = { nodeId: "planner", type: "planner", concern: null, file: null, reason: "boom" } as const;
+    const refusedItem = { nodeId: "plan:a.ts#9", type: "plan-item", concern: null, file: "a.ts", reason: "no hunk 9" } as const;
+    const reviewer = { nodeId: "t:a.ts#0:security", type: "reviewer", concern: "security", file: "a.ts", reason: "x" } as const;
+
+    test("failed when the planner failed", () => {
+      const r = aggregate({ ...base, items: [], failedNodes: [planner], coverage: { plannedTasks: 0, reviewedTasks: 0 } });
+      expect(r.runStatus).toBe("failed");
+    });
+
+    test("failed when tasks were planned and no reviewer returned", () => {
+      const r = aggregate({ ...base, items: [], failedNodes: [reviewer], coverage: { plannedTasks: 1, reviewedTasks: 0 } });
+      expect(r.runStatus).toBe("failed");
+    });
+
+    test("failed when the only plan items were refused", () => {
+      const r = aggregate({ ...base, items: [], failedNodes: [refusedItem], coverage: { plannedTasks: 0, reviewedTasks: 0 } });
+      expect(r.runStatus).toBe("failed");
+    });
+
+    test("success, not failed, when the planner selected nothing", () => {
+      const r = aggregate({ ...base, items: [], failedNodes: [], coverage: { plannedTasks: 0, reviewedTasks: 0 } });
+      expect(r.runStatus).toBe("success");
+    });
+
+    test("partial when one reviewer returned and another node failed; coverage is carried into the report", () => {
+      const r = aggregate({ ...base, items, failedNodes: [reviewer], coverage: { plannedTasks: 2, reviewedTasks: 1 } });
+      expect(r.runStatus).toBe("partial");
+      expect(r.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 1 });
+    });
   });
 
   test("the produced report validates against the ReviewReport schema", async () => {

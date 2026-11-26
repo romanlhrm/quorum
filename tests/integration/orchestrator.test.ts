@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { z } from "zod";
+import { readFileSync } from "node:fs";
+import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
+import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
 import { runReview } from "../../src/domain/orchestrator.ts";
+import { renderReportMarkdown, groupSameIssue } from "../../src/render/report-markdown.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import type { Clock } from "../../src/domain/ports/clock.ts";
 import { FatalProviderError, type LLMProvider, type LlmRequest, type LlmResult } from "../../src/domain/ports/llm-provider.ts";
@@ -23,13 +27,15 @@ function counterClock(): Clock {
 }
 
 /** A provider that answers by role and can be told to throw for matching requests. */
-function scripted(opts: { failOn?: (req: LlmRequest) => boolean; error?: (msg: string) => Error } = {}): LLMProvider {
+function scripted(
+  opts: { failOn?: (req: LlmRequest) => boolean; error?: (msg: string) => Error; planItems?: unknown[] } = {},
+): LLMProvider {
   return {
     async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
       if (opts.failOn?.(req)) throw (opts.error ?? ((m) => new Error(m)))(`scripted failure for ${req.role}`);
       let parsed: unknown;
       if (req.role === "planner") {
-        parsed = { items: [{ file: "app.ts", hunkIndex: 0, concerns: ["correctness", "security"], reason: "x" }] };
+        parsed = { items: opts.planItems ?? [{ file: "app.ts", hunkIndex: 0, concerns: ["correctness", "security"], reason: "x" }] };
       } else if (req.role === "reviewer") {
         parsed = { findings: [{ lineStart: 2, lineEnd: 2, severity: "high", title: "Issue", rationale: "r", suggestedFix: null, confidence: 0.9 }] };
       } else {
@@ -103,13 +109,98 @@ describe("runReview — partial failure", () => {
   });
 });
 
-describe("runReview — degraded", () => {
-  test("a failing planner produces a degraded report, not a crash", async () => {
+describe("runReview: a run that reviewed nothing is failed", () => {
+  test("a planner that throws a plain Error gives runStatus failed, not a crash", async () => {
     const provider = scripted({ failOn: (req) => req.role === "planner" });
     const { report } = await runReview(diff, { ...deps(), provider });
-    expect(report.runStatus).toBe("partial");
+    expect(report.runStatus).toBe("failed");
     expect(report.findings).toEqual([]);
     expect(report.failedNodes.some((n) => n.type === "planner")).toBe(true);
+    expect(report.coverage).toEqual({ plannedTasks: 0, reviewedTasks: 0 });
+  });
+
+  test("a run whose planner failed traces the aggregator as failed", async () => {
+    const provider = scripted({ failOn: (req) => req.role === "planner" });
+    const { trace } = await runReview(diff, { ...deps(), provider });
+    expect(trace.find((r) => r.type === "aggregator")?.status).toBe("failed");
+  });
+
+  test("a run where every reviewer fails is failed, and the aggregator trace says so", async () => {
+    const provider = scripted({ failOn: (req) => req.role === "reviewer" });
+    const { report, trace } = await runReview(diff, { ...deps(), provider });
+    expect(report.runStatus).toBe("failed");
+    expect(report.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 0 });
+    expect(report.failedNodes.filter((n) => n.type === "reviewer")).toHaveLength(2);
+    expect(trace.find((r) => r.type === "aggregator")?.status).toBe("failed");
+  });
+
+  test("a plan item naming an unknown file is refused, listed as a coverage gap, and the run is failed when it was the only item", async () => {
+    const provider = scripted({ planItems: [{ file: "ghost.ts", hunkIndex: 3, concerns: ["security"], reason: "x" }] });
+    const { report, trace } = await runReview(diff, { ...deps(), provider });
+    expect(report.runStatus).toBe("failed");
+    expect(report.coverage).toEqual({ plannedTasks: 0, reviewedTasks: 0 });
+    const gaps = report.failedNodes.filter((n) => n.type === "plan-item");
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]!.file).toBe("ghost.ts");
+    expect(gaps[0]!.reason).toContain("ghost.ts");
+    expect(gaps[0]!.reason).toContain("3");
+    expect(trace.filter((r) => r.type === "reviewer")).toHaveLength(0);
+  });
+
+  test("a plan item naming an unknown file is refused, listed as a coverage gap, and the run is partial when another item was reviewed", async () => {
+    const provider = scripted({
+      planItems: [
+        { file: "app.ts", hunkIndex: 0, concerns: ["correctness", "security"], reason: "x" },
+        { file: "app.ts", hunkIndex: 7, concerns: ["security"], reason: "x" },
+      ],
+    });
+    const { report } = await runReview(diff, { ...deps(), provider });
+    expect(report.runStatus).toBe("partial");
+    expect(report.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 2 });
+    expect(report.failedNodes.filter((n) => n.type === "plan-item")).toHaveLength(1);
+    expect(report.findings.length).toBeGreaterThan(0);
+  });
+
+  test("a verifier failure alone leaves the run partial, because the reviewers did return", async () => {
+    const provider = scripted({ failOn: (req) => req.role === "verifier" });
+    const { report } = await runReview(diff, { ...deps(), provider });
+    expect(report.runStatus).toBe("partial");
+    expect(report.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 2 });
+  });
+
+  test("a planner that returns no items gives success and the report says the planner selected nothing", async () => {
+    const provider = scripted({ planItems: [] });
+    const { report, trace } = await runReview(diff, { ...deps(), provider });
+    expect(report.runStatus).toBe("success");
+    expect(report.coverage).toEqual({ plannedTasks: 0, reviewedTasks: 0 });
+    expect(report.failedNodes).toEqual([]);
+    expect(trace.find((r) => r.type === "aggregator")?.status).toBe("success");
+    expect(renderReportMarkdown(report)).toContain("The planner selected nothing for review.");
+  });
+});
+
+describe("runReview: the committed demo", () => {
+  test("replaying examples/demo.diff gives success, 3 kept findings in 2 groups, votes [2, 2, 1] and today's keptBy", async () => {
+    const demo = parseDiff(readFileSync("examples/demo.diff", "utf8"));
+    const { report } = await runReview(demo, {
+      provider: new ReplayProvider("fixtures/llm"),
+      cfg: DEFAULT_KEEP,
+      concurrency: DEFAULT_CONCURRENCY,
+      runId: "run-demo-pin",
+      clock: counterClock(),
+    });
+    expect(report.runStatus).toBe("success");
+    expect(report.findings).toHaveLength(3);
+    expect(groupSameIssue(report.findings)).toHaveLength(2);
+    expect(report.findings.map((f) => f.reviewerVotes)).toEqual([2, 2, 1]);
+    expect(report.findings.map((f) => f.keptBy)).toEqual([
+      ["verifier", "votes>=2", "high-severity"],
+      ["verifier", "votes>=2", "high-severity"],
+      ["verifier", "high-severity"],
+    ]);
+    expect(report.coverage.plannedTasks).toBeGreaterThan(0);
+    expect(report.coverage.reviewedTasks).toBe(report.coverage.plannedTasks);
+    expect(report.failedNodes).toEqual([]);
   });
 });
 
@@ -127,7 +218,8 @@ describe("runReview — fatal provider errors end the run", () => {
     test(`a plain Error in the ${role} phase still degrades without rejecting`, async () => {
       const provider = scripted({ failOn: (req) => req.role === role });
       const { report } = await runReview(diff, { ...deps(), provider });
-      expect(report.runStatus).toBe("partial");
+      // a dead planner or a dead reviewer phase reviewed nothing; a dead verifier leaves the reviewed findings kept
+      expect(report.runStatus).toBe(role === "verifier" ? "partial" : "failed");
       expect(report.failedNodes.some((n) => n.type === role)).toBe(true);
     });
   }

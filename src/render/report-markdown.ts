@@ -58,11 +58,29 @@ function renderGroup(group: VerifiedFinding[]): string {
   return parts.join("\n");
 }
 
+/** Why a failed run reviewed nothing, read from the failed nodes and the coverage. */
+function failureReason(report: ReviewReport): string {
+  const planner = report.failedNodes.find((n) => n.type === "planner");
+  if (planner) return planner.reason;
+  const { plannedTasks } = report.coverage;
+  if (plannedTasks > 0) {
+    const failed = report.failedNodes.filter((n) => n.type === "reviewer").length;
+    return `no reviewer succeeded (${failed} of ${plannedTasks} failed)`;
+  }
+  return "every plan item was refused";
+}
+
 /** Render a review report as human-facing Markdown. Pure. */
 export function renderReportMarkdown(report: ReviewReport): string {
+  const failed = report.runStatus === "failed";
+  const reason = failed ? failureReason(report) : "";
+  const reviewed =
+    failed && report.coverage.plannedTasks === 0
+      ? reason
+      : `Reviewed ${report.coverage.reviewedTasks} of ${report.coverage.plannedTasks} planned tasks`;
   const out: string[] = [];
   out.push(`# Code review — run \`${report.runId}\``, "");
-  out.push(`**Status:** ${report.runStatus} · **Files:** ${report.diffSummary.files} · **Hunks:** ${report.diffSummary.hunks}`);
+  out.push(`**Status:** ${report.runStatus} · **Files:** ${report.diffSummary.files} · **Hunks:** ${report.diffSummary.hunks} · ${reviewed}`);
   out.push(
     `**Cost:** ~$${report.cost.usd.toFixed(4)} (${report.cost.inputTokens} in / ${report.cost.outputTokens} out tokens) · **Latency:** ${report.latencyMs}ms`,
     "",
@@ -74,7 +92,9 @@ export function renderReportMarkdown(report: ReviewReport): string {
       ? `${report.findings.length} kept`
       : `${groups.length} issues, from ${report.findings.length} kept findings`;
   out.push(`## Findings (${count})`);
-  if (report.findings.length === 0) out.push("", "_No findings survived verification._");
+  if (failed) out.push("", "_Nothing was reviewed._", "", `Reason: ${reason}`);
+  else if (report.coverage.plannedTasks === 0) out.push("", "_The planner selected nothing for review._");
+  else if (report.findings.length === 0) out.push("", "_No findings survived verification._");
   for (const g of groups) out.push("", renderGroup(g));
 
   if (report.droppedFindings.length > 0) {
@@ -85,7 +105,7 @@ export function renderReportMarkdown(report: ReviewReport): string {
   }
 
   if (report.failedNodes.length > 0) {
-    out.push("", `## Coverage gaps (${report.failedNodes.length} failed node(s))`, "");
+    out.push("", `## Coverage gaps (${report.failedNodes.length})`, "");
     for (const n of report.failedNodes) {
       out.push(`- ${n.type}${n.concern ? ` (${n.concern})` : ""}${n.file ? ` on ${n.file}` : ""} — ${n.reason}`);
     }

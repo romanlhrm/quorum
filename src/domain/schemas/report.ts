@@ -32,6 +32,15 @@ export const DiffSummary = z
   .strict();
 export type DiffSummary = z.infer<typeof DiffSummary>;
 
+/** How much of the planned work a reviewer actually completed. */
+export const Coverage = z
+  .object({
+    plannedTasks: z.number().int().min(0),
+    reviewedTasks: z.number().int().min(0),
+  })
+  .strict();
+export type Coverage = z.infer<typeof Coverage>;
+
 /**
  * The pipeline's final artifact. `findings` are kept; `droppedFindings` are the
  * refuted/filtered ones, retained for transparency (you can see what the
@@ -45,6 +54,7 @@ export const ReviewReport = z
     findings: z.array(VerifiedFinding),
     droppedFindings: z.array(VerifiedFinding),
     failedNodes: z.array(FailedNode),
+    coverage: Coverage,
     cost: Cost,
     latencyMs: z.number().min(0),
     tiering: z.record(z.string(), z.string()),
