@@ -1,5 +1,5 @@
 import type { ReviewReport } from "../domain/schemas/report.ts";
-import type { VerifiedFinding } from "../domain/schemas/verdict.ts";
+import type { DropReason, VerifiedFinding } from "../domain/schemas/verdict.ts";
 import { overlaps } from "../domain/agents/aggregate.ts";
 
 const SEVERITY_EMOJI: Record<string, string> = {
@@ -9,6 +9,12 @@ const SEVERITY_EMOJI: Record<string, string> = {
   low: "🔵",
   info: "⚪",
 };
+
+const DROP_SECTIONS: ReadonlyArray<readonly [DropReason, string]> = [
+  ["refuted", "Refuted by the verifier"],
+  ["low-confidence", "Upheld below the confidence threshold"],
+  ["keep-rule", "Upheld, below the keep rule"],
+];
 
 function loc(f: VerifiedFinding): string {
   return f.lineStart === f.lineEnd ? `${f.file}:${f.lineStart}` : `${f.file}:${f.lineStart}–${f.lineEnd}`;
@@ -97,9 +103,11 @@ export function renderReportMarkdown(report: ReviewReport): string {
   else if (report.findings.length === 0) out.push("", "_No findings survived verification._");
   for (const g of groups) out.push("", renderGroup(g));
 
-  if (report.droppedFindings.length > 0) {
-    out.push("", `## Dropped by the verifier (${report.droppedFindings.length})`, "");
-    for (const f of report.droppedFindings) {
+  for (const [reason, heading] of DROP_SECTIONS) {
+    const dropped = report.droppedFindings.filter((f) => f.droppedBy === reason);
+    if (dropped.length === 0) continue;
+    out.push("", `## ${heading} (${dropped.length})`, "");
+    for (const f of dropped) {
       out.push(`- ${loc(f)} · ${f.concern} — “${f.title}” — ${f.verdict.outcome} (${f.verdict.verifierConfidence.toFixed(2)}): ${f.verdict.reasoning}`);
     }
   }

@@ -52,6 +52,53 @@ function provider(): LLMProvider {
   };
 }
 
+// One high-severity finding that the verifier upholds at 0.65: kept at a 0.6 threshold, dropped at 0.75.
+function sweepProvider(): LLMProvider {
+  return {
+    async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+      let parsed: unknown;
+      if (req.role === "planner") {
+        parsed = { items: [{ file: "f.ts", hunkIndex: 0, concerns: ["correctness"], reason: "logic" }] };
+      } else if (req.role === "reviewer") {
+        parsed = { findings: [{ lineStart: 2, lineEnd: 2, severity: "high", title: "Real null deref", rationale: "x may be null", suggestedFix: null, confidence: 0.9 }] };
+      } else {
+        parsed = { outcome: "upheld", confidence: 0.65, reasoning: "judged" };
+      }
+      return {
+        parsed: schema.parse(parsed),
+        raw: JSON.stringify(parsed),
+        usage: { inputTokens: 10, outputTokens: 5 },
+        latencyMs: 1,
+        model: "m",
+        stopReason: "end_turn",
+        attempts: 1,
+        providerMode: "replay",
+      };
+    },
+  };
+}
+
+// Three findings: one upheld, one refuted, and one whose verifier call throws (kept unverified).
+function mixedProvider(): LLMProvider {
+  const base = provider();
+  return {
+    async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+      if (req.role === "reviewer") {
+        const parsed = {
+          findings: [
+            { lineStart: 1, lineEnd: 1, severity: "high", title: "VERIFIER-DIES", rationale: "r", suggestedFix: null, confidence: 0.7 },
+            { lineStart: 2, lineEnd: 2, severity: "high", title: "Real null deref", rationale: "x may be null", suggestedFix: null, confidence: 0.9 },
+            { lineStart: 3, lineEnd: 3, severity: "high", title: "FALSE-POSITIVE", rationale: "looks odd", suggestedFix: null, confidence: 0.6 },
+          ],
+        };
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 10, outputTokens: 5 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      }
+      if (req.role === "verifier" && req.user.includes("VERIFIER-DIES")) throw new Error("verifier unavailable");
+      return base.complete(req, schema);
+    },
+  };
+}
+
 function clock(): Clock {
   let t = 0;
   return { now: () => (t += 1) };
@@ -78,11 +125,31 @@ describe("runEval", () => {
 
   test("produces a sensitivity sweep across thresholds", async () => {
     const result = await runEval(cases, { provider: provider(), cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, concurrency: 4, clock: clock() }, 0);
-    expect(result.sensitivity.map((s) => s.threshold)).toEqual([0.5, 0.6, 0.7]);
+    expect(result.sensitivity.map((s) => s.threshold)).toEqual([0.6, 0.75, 0.85, 0.95]);
+  });
+
+  test("the sweep uses its threshold", async () => {
+    const result = await runEval(cases, { provider: sweepProvider(), cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, concurrency: 4, clock: clock() }, 0);
+    const at = (t: number) => result.sensitivity.find((s) => s.threshold === t)!.score;
+    expect(at(0.6).findings).toBe(1);
+    expect(at(0.75).findings).toBe(0);
+  });
+
+  test("verdict counts match the provider's answers", async () => {
+    const result = await runEval(cases, { provider: mixedProvider(), cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, concurrency: 4, clock: clock() }, 0);
+    expect(result.verdicts).toEqual({ upheld: 1, refuted: 1, unverified: 1 });
+  });
+
+  test("the verifier-only row drops refuted and low-confidence findings but not the keep rule's", async () => {
+    const result = await runEval(cases, { provider: provider(), cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, concurrency: 4, clock: clock() }, 0);
+    expect(result.withoutVerifier.findings).toBe(2);
+    expect(result.verifierOnly.findings).toBe(1);
   });
 
   test("renders a markdown scoreboard naming the verifier delta", () => {
     const table = renderEvalTable({
+      verdicts: { upheld: 1, refuted: 1, unverified: 0 },
+      verifierOnly: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, recall: 1, precision: 1, falsePositiveRate: 0 },
       withVerifier: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, recall: 1, precision: 1, falsePositiveRate: 0 },
       withoutVerifier: { defects: 1, findings: 2, tp: 1, fp: 1, missed: 0, recall: 1, precision: 0.5, falsePositiveRate: 0.5 },
       sensitivity: [{ threshold: 0.6, score: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, recall: 1, precision: 1, falsePositiveRate: 0 } }],
@@ -91,5 +158,6 @@ describe("runEval", () => {
     expect(table.toLowerCase()).toContain("verifier");
     expect(table.toLowerCase()).toContain("recall");
     expect(table).toContain("null-deref");
+    expect(table).toContain("Verifier verdicts: 1 upheld, 1 refuted, 0 unverified");
   });
 });

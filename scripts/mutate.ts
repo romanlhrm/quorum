@@ -10,13 +10,10 @@ interface M { id: string; file: string; find: string; replace: string }
 
 // Mutants known to survive today. Later hardening tasks remove ids as tests kill them.
 const KNOWN_SURVIVORS = new Set([
-  "keep-threshold-lt-to-lte",
   "verifier-trace-hunkindex",
-  "verifier-fail-not-flagged",
   "hunk-lookup-no-first-hunk-fallback",
   "hunk-lookup-no-range-fallback",
   "matcher-ignores-file",
-  "eval-sweep-ignores-threshold",
   "planner-reviews-binary",
   "render-group-ignores-overlap",
   "render-unverified-flag-hidden",
@@ -25,8 +22,8 @@ const KNOWN_SURVIVORS = new Set([
 
 const MUTS: M[] = [
   { id: "keep-threshold-lt-to-lte", file: "src/domain/agents/decide-keep.ts", find: "verdict.verifierConfidence < cfg.confidenceThreshold", replace: "verdict.verifierConfidence <= cfg.confidenceThreshold" },
-  { id: "keep-unverified-fallback-drop", file: "src/domain/agents/decide-keep.ts", find: 'if (verdict.unverified) return { keep: true, keptBy: ["unverified-fallback"] };', replace: "if (verdict.unverified) return { keep: false, keptBy: [] };" },
-  { id: "keep-refuted-kept", file: "src/domain/agents/decide-keep.ts", find: 'if (verdict.outcome === "refuted") return { keep: false, keptBy: [] };', replace: "" },
+  { id: "keep-unverified-fallback-drop", file: "src/domain/agents/decide-keep.ts", find: 'if (verdict.unverified) return { keep: true, keptBy: ["unverified-fallback"], droppedBy: null };', replace: 'if (verdict.unverified) return { keep: false, keptBy: [], droppedBy: "keep-rule" };' },
+  { id: "keep-refuted-kept", file: "src/domain/agents/decide-keep.ts", find: 'if (verdict.outcome === "refuted") return { keep: false, keptBy: [], droppedBy: "refuted" };', replace: "" },
   { id: "overlaps-strict", file: "src/domain/agents/aggregate.ts", find: "a.lineStart <= b.lineEnd && b.lineStart <= a.lineEnd", replace: "a.lineStart < b.lineEnd && b.lineStart <= a.lineEnd" },
   { id: "overlaps-ignore-file", file: "src/domain/agents/aggregate.ts", find: "return a.file === b.file && a.lineStart", replace: "return a.lineStart" },
   { id: "votes-ignore-overlap", file: "src/domain/agents/aggregate.ts", find: "if (overlaps(finding, other)) concerns.add(other.concern);", replace: "concerns.add(other.concern);" },

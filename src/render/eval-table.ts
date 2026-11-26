@@ -16,15 +16,21 @@ export function renderEvalTable(r: EvalResult): string {
   out.push("| config | recall | precision | FP-rate | TP | FP | missed |");
   out.push("|---|---|---|---|---|---|---|");
   out.push(row("reviewers only (no verifier)", r.withoutVerifier));
-  out.push(row("+ isolated verifier", r.withVerifier));
+  out.push(row("+ isolated verifier", r.verifierOnly));
+  out.push(row("+ keep rule (full pipeline)", r.withVerifier));
   out.push("");
-  const dp = r.withVerifier.precision - r.withoutVerifier.precision;
-  const dr = r.withVerifier.recall - r.withoutVerifier.recall;
-  const pLabel = dp > 0 ? "gain" : dp < 0 ? "loss" : "no change";
-  const rLabel = dr < 0 ? "cost" : dr > 0 ? "gain" : "no cost";
+  out.push(`Verifier verdicts: ${r.verdicts.upheld} upheld, ${r.verdicts.refuted} refuted, ${r.verdicts.unverified} unverified`);
+  out.push("");
+  const step = (from: AggregateScore, to: AggregateScore): string => {
+    const dp = to.precision - from.precision;
+    const dr = to.recall - from.recall;
+    const pLabel = dp > 0 ? "gain" : dp < 0 ? "loss" : "no change";
+    const rLabel = dr < 0 ? "cost" : dr > 0 ? "gain" : "no cost";
+    return `precision ${pct(from.precision)} → ${pct(to.precision)} (${pLabel}), recall ${pct(from.recall)} → ${pct(to.recall)} (${rLabel})`;
+  };
   out.push(
-    `**Verifier impact:** precision ${pct(r.withoutVerifier.precision)} → ${pct(r.withVerifier.precision)} (${pLabel}), ` +
-      `recall ${pct(r.withoutVerifier.recall)} → ${pct(r.withVerifier.recall)} (${rLabel}).`,
+    `**Impact by step:** verifier: ${step(r.withoutVerifier, r.verifierOnly)}; ` +
+      `then keep rule: ${step(r.verifierOnly, r.withVerifier)}.`,
   );
   out.push("");
   out.push("### Keep-threshold sensitivity", "");

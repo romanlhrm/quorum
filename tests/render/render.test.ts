@@ -137,6 +137,65 @@ describe("renderReportMarkdown when nothing was reviewed", () => {
   });
 });
 
+describe("renderReportMarkdown names what dropped each finding", () => {
+  const dropped = aggregate({
+    runId: "run-drop",
+    diffSummary: { files: 1, hunks: 1 },
+    items: [
+      { finding: { ...finding("a", "high", 10), title: "Refuted one" }, verdict: verdict("a", "refuted") },
+      { finding: { ...finding("b", "high", 30), title: "Hesitant one" }, verdict: { ...verdict("b", "upheld"), verifierConfidence: 0.4 } },
+      { finding: { ...finding("c", "medium", 50), title: "Lone one" }, verdict: verdict("c", "upheld") },
+    ],
+    failedNodes: [],
+    cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+    latencyMs: 1,
+    tiering: {},
+    cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+    coverage: { plannedTasks: 1, reviewedTasks: 1 },
+  });
+  const md = renderReportMarkdown(dropped);
+  const section = (heading: string) => {
+    const start = md.indexOf(`## ${heading}`);
+    if (start === -1) return "";
+    const next = md.indexOf("\n## ", start + 1);
+    return md.slice(start, next === -1 ? undefined : next);
+  };
+
+  test("each dropped finding is listed under the heading for its own reason and no other", () => {
+    const refuted = section("Refuted by the verifier");
+    const low = section("Upheld below the confidence threshold");
+    const rule = section("Upheld, below the keep rule");
+    expect(refuted).toContain("Refuted one");
+    expect(refuted).not.toContain("Hesitant one");
+    expect(refuted).not.toContain("Lone one");
+    expect(low).toContain("Hesitant one");
+    expect(low).not.toContain("Refuted one");
+    expect(low).not.toContain("Lone one");
+    expect(rule).toContain("Lone one");
+    expect(rule).not.toContain("Refuted one");
+    expect(rule).not.toContain("Hesitant one");
+  });
+
+  test("a section with no findings is not printed", () => {
+    const only = renderReportMarkdown(
+      aggregate({
+        runId: "run-one",
+        diffSummary: { files: 1, hunks: 1 },
+        items: [{ finding: finding("a", "high", 10), verdict: verdict("a", "refuted") }],
+        failedNodes: [],
+        cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+        latencyMs: 1,
+        tiering: {},
+        cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+        coverage: { plannedTasks: 1, reviewedTasks: 1 },
+      }),
+    );
+    expect(only).toContain("## Refuted by the verifier (1)");
+    expect(only).not.toContain("Upheld below the confidence threshold");
+    expect(only).not.toContain("Upheld, below the keep rule");
+  });
+});
+
 describe("renderTraceSummary", () => {
   const trace: TraceRecord[] = [
     { runId: "r", nodeId: "planner", type: "planner", parentNodeIds: [], concern: null, target: null, model: "claude-opus-4-8", effort: null, inputSummary: "2 hunks", outputSummary: "3 tasks", tokens: { input: 500, output: 80 }, latencyMs: 900, attempts: 1, status: "success", error: null, startedAt: 0, endedAt: 900, providerMode: "replay" },

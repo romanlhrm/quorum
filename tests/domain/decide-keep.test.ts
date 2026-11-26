@@ -57,4 +57,29 @@ describe("decideKeep", () => {
     expect(d.keep).toBe(false);
     expect(d.keptBy).toEqual([]);
   });
+
+  test("a refuted finding is dropped by the verifier", () => {
+    expect(decideKeep(verdict("refuted", 0.9), finding("high"), 5, cfg).droppedBy).toBe("refuted");
+  });
+
+  test("an upheld finding below the threshold is dropped for low confidence", () => {
+    expect(decideKeep(verdict("upheld", 0.5), finding("high"), 5, cfg).droppedBy).toBe("low-confidence");
+  });
+
+  test("an upheld, confident, single-vote, non-high finding is dropped by the keep rule", () => {
+    const d = decideKeep(verdict("upheld", 0.8), finding("medium"), 1, cfg);
+    expect(d.keep).toBe(false);
+    expect(d.droppedBy).toBe("keep-rule");
+  });
+
+  test("a kept finding has no drop reason, and neither does an unverified one", () => {
+    expect(decideKeep(verdict("upheld", 0.8), finding("critical"), 1, cfg).droppedBy).toBeNull();
+    expect(decideKeep(verdict("refuted", 0, true), finding("low"), 1, cfg).droppedBy).toBeNull();
+  });
+
+  test("confidence equal to the threshold is kept", () => {
+    const d = decideKeep(verdict("upheld", 0.6), finding("high"), 1, cfg);
+    expect(d.keep).toBe(true);
+    expect(d.droppedBy).toBeNull();
+  });
 });

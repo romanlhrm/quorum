@@ -17,12 +17,16 @@ export interface EvalResult {
   readonly withVerifier: AggregateScore;
   /** Reviewers only — every deduped finding kept (the baseline). */
   readonly withoutVerifier: AggregateScore;
+  /** The verifier's own effect: refuted and low-confidence findings dropped, the keep rule not applied. */
+  readonly verifierOnly: AggregateScore;
+  /** What the verifier answered across every finding, counted once per finding. */
+  readonly verdicts: { upheld: number; refuted: number; unverified: number };
   /** Keep-threshold sweep, so the locked 0.6 reads as robust not fitted. */
   readonly sensitivity: Array<{ threshold: number; score: AggregateScore }>;
   readonly perCase: Array<{ name: string; kept: number; total: number; runStatus: string }>;
 }
 
-const THRESHOLDS = [0.5, 0.6, 0.7];
+const THRESHOLDS = [0.6, 0.75, 0.85, 0.95];
 
 function defectCount(truth: TruthManifest): number {
   return truth.kind === "defect" ? truth.defects.length : 0;
@@ -45,6 +49,8 @@ export async function runEval(
 ): Promise<EvalResult> {
   const onScores: CaseScore[] = [];
   const offScores: CaseScore[] = [];
+  const verifierScores: CaseScore[] = [];
+  const verdicts = { upheld: 0, refuted: 0, unverified: 0 };
   const sensScores = new Map<number, CaseScore[]>(THRESHOLDS.map((t) => [t, []]));
   const perCase: EvalResult["perCase"] = [];
 
@@ -57,6 +63,10 @@ export async function runEval(
     onScores.push(scoreCase(matchFindings(on, c.truth, tolerance), defects, on.length));
     offScores.push(scoreCase(matchFindings(combined, c.truth, tolerance), defects, combined.length));
 
+    const verifierKept = combined.filter((vf) => vf.droppedBy !== "refuted" && vf.droppedBy !== "low-confidence");
+    verifierScores.push(scoreCase(matchFindings(verifierKept, c.truth, tolerance), defects, verifierKept.length));
+    for (const vf of combined) verdicts[vf.verdict.unverified ? "unverified" : vf.verdict.outcome]++;
+
     for (const t of THRESHOLDS) {
       const kept = keptAt(combined, { confidenceThreshold: t, voteFloor: deps.cfg.voteFloor });
       sensScores.get(t)!.push(scoreCase(matchFindings(kept, c.truth, tolerance), defects, kept.length));
@@ -68,6 +78,8 @@ export async function runEval(
   return {
     withVerifier: aggregateScores(onScores),
     withoutVerifier: aggregateScores(offScores),
+    verifierOnly: aggregateScores(verifierScores),
+    verdicts,
     sensitivity: THRESHOLDS.map((t) => ({ threshold: t, score: aggregateScores(sensScores.get(t)!) })),
     perCase,
   };

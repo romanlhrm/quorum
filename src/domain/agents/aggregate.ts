@@ -97,7 +97,7 @@ export function aggregate(input: AggregateInput): ReviewReport {
   for (const { finding, verdict } of input.items) {
     const reviewerVotes = countVotes(finding, all);
     const decision = decideKeep(verdict, finding, reviewerVotes, input.cfg);
-    const verified: VerifiedFinding = { ...finding, verdict, keptBy: decision.keptBy, reviewerVotes };
+    const verified: VerifiedFinding = { ...finding, verdict, keptBy: decision.keptBy, droppedBy: decision.droppedBy, reviewerVotes };
     (decision.keep ? kept : dropped).push(verified);
   }
 
