@@ -69,10 +69,15 @@ const MUTS: M[] = [
 const root = join(import.meta.dir, "..");
 const TIMEOUT_MS = 120_000;
 
-// Returns true when the suite passed, "timeout" when it hung, false when it failed.
+// Returns true when the suite passed, "timeout" when it hung, false when it exited non-zero.
+// Throws when the run itself failed (spawn error, killed by a signal): that proves nothing about the tests.
 function suite(): boolean | "timeout" {
   const r = spawnSync("bun", ["test"], { cwd: root, encoding: "utf8", timeout: TIMEOUT_MS });
-  if (r.error !== undefined && "code" in r.error && r.error.code === "ETIMEDOUT") return "timeout";
+  if (r.error !== undefined) {
+    if ("code" in r.error && r.error.code === "ETIMEDOUT") return "timeout";
+    throw r.error;
+  }
+  if (r.status === null) throw new Error(`test run ended by signal ${r.signal}`);
   return r.status === 0;
 }
 
@@ -92,15 +97,28 @@ for (const m of MUTS) {
 if (new Set(MUTS.map((m) => m.id)).size !== MUTS.length) fail(2, "setup: duplicate mutant id");
 for (const id of KNOWN_SURVIVORS) if (!MUTS.some((m) => m.id === id)) fail(2, `setup: KNOWN_SURVIVORS id ${id} has no row`);
 
-if (suite() !== true) fail(2, "setup: baseline test suite is not green; no mutant applied");
+let baseline: boolean | "timeout" = false;
+try {
+  baseline = suite();
+} catch (e) {
+  fail(2, `setup: baseline run failed: ${String(e)}`);
+}
+if (baseline !== true) fail(2, "setup: baseline test suite is not green; no mutant applied");
 
 const survivors: string[] = [];
 let killed = 0;
+let runnerError = "";
 try {
   for (const m of MUTS) {
     const path = join(root, m.file);
-    writeFileSync(path, originals.get(path)!.replace(m.find, () => m.replace));
-    const result = suite();
+    let result: boolean | "timeout";
+    try {
+      writeFileSync(path, originals.get(path)!.replace(m.find, () => m.replace));
+      result = suite();
+    } catch (e) {
+      runnerError = `setup: row ${m.id}: test run failed: ${String(e)}`;
+      break;
+    }
     writeFileSync(path, originals.get(path)!);
     if (result === true) survivors.push(m.id);
     else killed++;
@@ -110,11 +128,16 @@ try {
 } finally {
   const bad: string[] = [];
   for (const [path, content] of originals) {
-    writeFileSync(path, content);
-    if (readFileSync(path, "utf8") !== content) bad.push(path);
+    try {
+      writeFileSync(path, content);
+      if (readFileSync(path, "utf8") !== content) bad.push(path);
+    } catch {
+      bad.push(path);
+    }
   }
-  if (bad.length > 0) fail(2, `setup: file not restored: ${bad.join(", ")}`);
+  if (bad.length > 0) fail(2, `setup: file not restored, may still be mutated: ${bad.join(", ")}`);
 }
+if (runnerError !== "") fail(2, runnerError);
 
 console.log(`${killed} killed, ${survivors.length} survived, ${MUTS.length} mutants`);
 const unexpected = survivors.filter((id) => !KNOWN_SURVIVORS.has(id));
