@@ -15,11 +15,11 @@ It implements one pattern (planner, reviewers, verifier) and puts the work into 
 ## What it does
 
 1. **Runs offline and deterministically.** Every model call goes through an `LLMProvider` port. The default `ReplayProvider` reads content-hash-keyed fixtures and has no network client, so a cache miss throws. `bun test` passes with no key, and CI runs it on a fresh checkout with no secrets configured.
-2. **Handles failure per node.** Each node ends as `success` or `failed`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
+2. **Handles failure per node.** Each reviewer and verifier node ends as `success` or `failed`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
 3. **Scores the pipeline with and without the verifier stage.** The eval reports precision and recall for both, plus a keep-threshold sensitivity sweep. On the committed data the change between the two comes from the keep rule, not from refutations (see The eval).
 4. **Types every boundary.** Zod schemas are the single source of truth. The Anthropic `json_schema` is derived from them, and checks JSON Schema can't express (such as `lineStart ≤ lineEnd`) feed the retry loop.
 5. **Traces every node.** Each node writes a JSONL record with model, tokens, latency, status and parents.
-6. **Builds the review tasks from the diff.** The planner chooses and scopes concerns per hunk, so the number of nodes depends on the diff. Every node is created with no parents, so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.
+6. **Builds the review tasks from the diff.** The planner chooses and scopes concerns per hunk, so the number of nodes depends on the diff. Every reviewer and verifier node is created with no parents, so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.
 
 ## Quickstart (offline, no key)
 
