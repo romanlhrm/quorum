@@ -10,9 +10,7 @@ interface M { id: string; file: string; find: string; replace: string }
 
 // Mutants known to survive today. Later hardening tasks remove ids as tests kill them.
 const KNOWN_SURVIVORS = new Set([
-  "matcher-ignores-file",
   "planner-reviews-binary",
-  "render-group-ignores-overlap",
   "render-unverified-flag-hidden",
   "pricing-unknown-model-nonzero",
 ]);
@@ -21,10 +19,10 @@ const MUTS: M[] = [
   { id: "keep-threshold-lt-to-lte", file: "src/domain/agents/decide-keep.ts", find: "verdict.verifierConfidence < cfg.confidenceThreshold", replace: "verdict.verifierConfidence <= cfg.confidenceThreshold" },
   { id: "keep-unverified-fallback-drop", file: "src/domain/agents/decide-keep.ts", find: 'if (verdict.unverified) return { keep: true, keptBy: ["unverified-fallback"], droppedBy: null };', replace: 'if (verdict.unverified) return { keep: false, keptBy: [], droppedBy: "keep-rule" };' },
   { id: "keep-refuted-kept", file: "src/domain/agents/decide-keep.ts", find: 'if (verdict.outcome === "refuted") return { keep: false, keptBy: [], droppedBy: "refuted" };', replace: "" },
-  { id: "overlaps-strict", file: "src/domain/agents/aggregate.ts", find: "a.lineStart <= b.lineEnd && b.lineStart <= a.lineEnd", replace: "a.lineStart < b.lineEnd && b.lineStart <= a.lineEnd" },
-  { id: "overlaps-ignore-file", file: "src/domain/agents/aggregate.ts", find: "return a.file === b.file && a.lineStart", replace: "return a.lineStart" },
-  { id: "votes-ignore-overlap", file: "src/domain/agents/aggregate.ts", find: "if (overlaps(finding, other)) concerns.add(other.concern);", replace: "concerns.add(other.concern);" },
-  { id: "dedupe-across-concerns", file: "src/domain/agents/aggregate.ts", find: "o.concern === finding.concern && overlaps(o, finding)", replace: "overlaps(o, finding)" },
+  { id: "overlaps-strict", file: "src/domain/agents/same-issue.ts", find: "a.lineStart <= b.lineEnd && b.lineStart <= a.lineEnd", replace: "a.lineStart < b.lineEnd && b.lineStart <= a.lineEnd" },
+  { id: "overlaps-ignore-file", file: "src/domain/agents/same-issue.ts", find: "return a.file === b.file && a.lineStart", replace: "return a.lineStart" },
+  { id: "votes-ignore-overlap", file: "src/domain/agents/aggregate.ts", find: "if (sameLocation(finding, other)) concerns.add(other.concern);", replace: "concerns.add(other.concern);" },
+  { id: "dedupe-across-concerns", file: "src/domain/agents/same-issue.ts", find: "a.concern === b.concern && sameLocation(a, b)", replace: "sameLocation(a, b)" },
   { id: "runstatus-always-success", file: "src/domain/agents/aggregate.ts", find: 'nothingReviewed ? "failed" : input.failedNodes.length > 0 ? "partial" : "success"', replace: '"success"' },
   { id: "runstatus-never-failed", file: "src/domain/agents/aggregate.ts", find: 'nothingReviewed ? "failed" : ', replace: "" },
   { id: "verifier-trace-hunkindex", file: "src/domain/orchestrator.ts", find: 'target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "success"', replace: 'target: { file: node.finding.file, hunkIndex: 7 }, meta: obs.calls[0], status: "success"' },
@@ -52,7 +50,8 @@ const MUTS: M[] = [
   { id: "planner-reviews-binary", file: "src/domain/agents/planner.ts", find: "    if (file.binary) continue;\n", replace: "" },
   { id: "cli-exit-always-zero", file: "src/cli/review.ts", find: 'return report.runStatus === "failed" ? 1 : 0;', replace: "return 0;" },
   { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable files in diff (empty or binary-only)\\n");\n    return 1;', replace: "    return 0;" },
-  { id: "render-group-ignores-overlap", file: "src/render/report-markdown.ts", find: "  if (!overlaps(a, b)) return false;\n", replace: "" },
+  { id: "render-group-ignores-overlap", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
+  { id: "same-issue-ignores-title", file: "src/domain/agents/same-issue.ts", find: "return ta === tb || ta.startsWith(tb) || tb.startsWith(ta);", replace: "return true;" },
   { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const flags = best.verdict.unverified", replace: "const flags = false" },
   { id: "pricing-unknown-model-nonzero", file: "src/domain/agents/pricing.ts", find: "if (!rate) return 0;", replace: "if (!rate) return 1;" },
   { id: "finding-schema-range-refine", file: "src/domain/schemas/finding.ts", find: "(f) => f.lineStart <= f.lineEnd", replace: "() => true" },

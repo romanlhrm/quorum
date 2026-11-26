@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { aggregate, countVotes, dedupeWithinConcern, overlaps } from "../../src/domain/agents/aggregate.ts";
+import { aggregate, countVotes, dedupeWithinConcern } from "../../src/domain/agents/aggregate.ts";
 import type { AggregateInput } from "../../src/domain/agents/aggregate.ts";
 import type { Concern, Severity } from "../../src/domain/schemas/common.ts";
 import type { RawFinding } from "../../src/domain/schemas/finding.ts";
 import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
+import { groupSameIssue } from "../../src/render/report-markdown.ts";
 
 function f(id: string, concern: Concern, lineStart: number, lineEnd: number, severity: Severity = "medium"): RawFinding {
   return { id, concern, file: "a.ts", lineStart, lineEnd, severity, title: id, rationale: "r", suggestedFix: null, reviewerConfidence: 0.8, hunkIndex: 0 };
@@ -11,19 +12,6 @@ function f(id: string, concern: Concern, lineStart: number, lineEnd: number, sev
 function v(findingId: string, outcome: VerifierVerdict["outcome"], confidence = 0.9, unverified = false): VerifierVerdict {
   return { findingId, outcome, verifierConfidence: confidence, reasoning: "x", unverified };
 }
-
-describe("overlaps", () => {
-  test("true when same file and line ranges intersect", () => {
-    expect(overlaps(f("a", "correctness", 10, 12), f("b", "security", 11, 20))).toBe(true);
-  });
-  test("false for disjoint ranges", () => {
-    expect(overlaps(f("a", "correctness", 10, 12), f("b", "security", 13, 20))).toBe(false);
-  });
-  test("false across different files", () => {
-    const other = { ...f("b", "security", 10, 12), file: "b.ts" };
-    expect(overlaps(f("a", "correctness", 10, 12), other)).toBe(false);
-  });
-});
 
 describe("dedupeWithinConcern", () => {
   test("collapses overlapping same-concern findings, keeping the highest severity", () => {
@@ -35,6 +23,19 @@ describe("dedupeWithinConcern", () => {
     const out = dedupeWithinConcern([f("a", "correctness", 10, 12), f("b", "security", 10, 12)]);
     expect(out).toHaveLength(2);
   });
+  test("merges two same-concern overlapping findings with different titles", () => {
+    const a = { ...f("a", "correctness", 10, 12, "low"), title: "Off by one", rationale: "ra", reviewerConfidence: 0.5 };
+    const b = { ...f("b", "correctness", 12, 15, "high"), title: "Loop bound wrong", rationale: "rb", reviewerConfidence: 0.9, suggestedFix: "fix" };
+    const out = dedupeWithinConcern([a, b]);
+    expect(out).toEqual([
+      { ...a, lineStart: 10, lineEnd: 15, severity: "high", rationale: "ra\nrb", reviewerConfidence: 0.9, suggestedFix: "fix" },
+    ]);
+  });
+  test("keeps the first-seen order and does not merge same-concern findings in another file or on disjoint lines", () => {
+    const other = { ...f("b", "correctness", 10, 12), file: "b.ts" };
+    const out = dedupeWithinConcern([f("a", "correctness", 10, 12), other, f("c", "correctness", 13, 14), f("d", "correctness", 11, 11)]);
+    expect(out.map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
 });
 
 describe("countVotes", () => {
@@ -42,6 +43,14 @@ describe("countVotes", () => {
     const all = [f("a", "correctness", 10, 12), f("b", "security", 11, 13), f("c", "performance", 50, 50)];
     expect(countVotes(all[0]!, all)).toBe(2); // correctness + security overlap at ~11
     expect(countVotes(all[2]!, all)).toBe(1); // performance alone
+  });
+  test("a different title does not reduce the count; the same concern twice counts once; another file does not count", () => {
+    const a = { ...f("a", "correctness", 10, 12), title: "one wording" };
+    const b = { ...f("b", "security", 11, 13), title: "an unrelated wording" };
+    const c = { ...f("c", "security", 12, 12), title: "third" };
+    const d = { ...f("d", "performance", 10, 12), file: "b.ts" };
+    expect(countVotes(a, [a, b, c, d])).toBe(2);
+    expect(countVotes(d, [a, b, c, d])).toBe(1);
   });
 });
 
@@ -69,6 +78,18 @@ describe("aggregate", () => {
     expect(report.findings.map((x) => x.id).sort()).toEqual(["f1", "f2", "f5"]);
     expect(report.droppedFindings.map((x) => x.id).sort()).toEqual(["f3", "f4"]);
   });
+
+  for (const order of ["security first", "correctness first"] as const) {
+    test(`one injection reported by two lenses has 2 votes and is shown once (${order})`, () => {
+      const sec = { ...f("s", "security", 10, 10, "high"), title: "SQL injection" };
+      const cor = { ...f("c", "correctness", 10, 10, "high"), title: "SQL injection" };
+      const pair = order === "security first" ? [sec, cor] : [cor, sec];
+      const report = aggregate({ ...base, items: pair.map((finding) => ({ finding, verdict: v(finding.id, "upheld") })), failedNodes: [] });
+      expect(report.findings).toHaveLength(2);
+      expect(report.findings.map((x) => x.reviewerVotes)).toEqual([2, 2]);
+      expect(groupSameIssue(report.findings)).toHaveLength(1);
+    });
+  }
 
   test("annotates kept findings with their vote count and keptBy", () => {
     const report = aggregate({ ...base, items, failedNodes: [] });

@@ -149,15 +149,16 @@ describe("runEval", () => {
   test("renders a markdown scoreboard naming the verifier delta", () => {
     const table = renderEvalTable({
       verdicts: { upheld: 1, refuted: 1, unverified: 0 },
-      verifierOnly: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, recall: 1, precision: 1, falsePositiveRate: 0 },
-      withVerifier: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, recall: 1, precision: 1, falsePositiveRate: 0 },
-      withoutVerifier: { defects: 1, findings: 2, tp: 1, fp: 1, missed: 0, recall: 1, precision: 0.5, falsePositiveRate: 0.5 },
-      sensitivity: [{ threshold: 0.6, score: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, recall: 1, precision: 1, falsePositiveRate: 0 } }],
+      verifierOnly: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall: 1, precision: 1, falsePositiveRate: 0 },
+      withVerifier: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall: 1, precision: 1, falsePositiveRate: 0 },
+      withoutVerifier: { defects: 1, findings: 2, tp: 1, fp: 1, missed: 0, dup: 0, recall: 1, precision: 0.5, falsePositiveRate: 0.5 },
+      sensitivity: [{ threshold: 0.6, score: { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall: 1, precision: 1, falsePositiveRate: 0 } }],
       perCase: [{ name: "null-deref", kept: 1, total: 2, runStatus: "success" }],
     });
     expect(table.toLowerCase()).toContain("verifier");
     expect(table.toLowerCase()).toContain("recall");
     expect(table).toContain("null-deref");
+    expect(table).toContain("| TP | FP | dup | missed |");
     expect(table).toContain("Verifier verdicts: 1 upheld, 1 refuted, 0 unverified");
   });
 });

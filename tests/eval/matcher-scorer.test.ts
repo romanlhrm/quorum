@@ -4,8 +4,8 @@ import { aggregateScores, scoreCase } from "../../src/eval/scorer.ts";
 import type { Concern } from "../../src/domain/schemas/common.ts";
 import type { PlantedDefect, TruthManifest } from "../../src/domain/schemas/eval.ts";
 
-function fl(concern: Concern, lineStart: number, lineEnd: number, file = "a.ts"): FindingLike {
-  return { file, concern, lineStart, lineEnd };
+function fl(concern: Concern, lineStart: number, lineEnd: number, file = "a.ts", title = `${concern} at ${lineStart}`): FindingLike {
+  return { file, concern, lineStart, lineEnd, title };
 }
 function defect(concern: Concern, lineStart: number, lineEnd: number, file = "a.ts"): PlantedDefect {
   return { defectId: `${concern}-${lineStart}`, file, lineStart, lineEnd, type: "x", concern, severity: "high", note: "" };
@@ -52,13 +52,73 @@ describe("matchFindings", () => {
     expect(r.matched).toHaveLength(1);
     expect(r.missed).toHaveLength(1);
   });
+
+  test("a defect in another file is not matched", () => {
+    const truth: TruthManifest = { kind: "defect", defects: [defect("correctness", 10, 10, "a.ts")] };
+    const r = matchFindings([fl("correctness", 10, 10, "b.ts")], truth, tolerance);
+    expect(r.matched).toHaveLength(0);
+    expect(r.missed).toHaveLength(1);
+    expect(r.falsePositives).toHaveLength(1);
+  });
+
+  describe("duplicates", () => {
+    const injection: TruthManifest = { kind: "defect", defects: [defect("security", 10, 10)] };
+    const bySecurity = fl("security", 10, 10, "a.ts", "SQL injection");
+    const byCorrectness = fl("correctness", 10, 10, "a.ts", "SQL injection");
+
+    for (const [order, findings] of [
+      ["matched finding first", [bySecurity, byCorrectness]],
+      ["matched finding second", [byCorrectness, bySecurity]],
+    ] as const) {
+      test(`the same injection reported by two lenses is one true positive and one duplicate (${order})`, () => {
+        const r = matchFindings([...findings], injection, tolerance);
+        expect(r.matched.map((m) => m.finding)).toEqual([bySecurity]);
+        expect(r.falsePositives).toEqual([]);
+        expect(r.duplicates).toEqual([byCorrectness]);
+        const s = scoreCase(r, 1);
+        expect([s.tp, s.fp, s.dup, s.findings]).toEqual([1, 0, 1, 1]);
+        expect(s.precision).toBe(1);
+      });
+    }
+
+    test("two defects on one line, each matched by a same-titled finding, are two true positives and no duplicate", () => {
+      const truth: TruthManifest = { kind: "defect", defects: [defect("security", 10, 10), defect("correctness", 10, 10)] };
+      const r = matchFindings([bySecurity, byCorrectness], truth, tolerance);
+      expect(r.matched).toHaveLength(2);
+      expect(r.duplicates).toEqual([]);
+      const s = scoreCase(r, 2);
+      expect([s.tp, s.fp, s.dup]).toEqual([2, 0, 0]);
+    });
+
+    test("an unmatched finding with another title at the matched location is a false positive, not a duplicate", () => {
+      const other = fl("correctness", 10, 10, "a.ts", "Missing null check");
+      const r = matchFindings([bySecurity, other], injection, tolerance);
+      expect(r.falsePositives).toEqual([other]);
+      expect(r.duplicates).toEqual([]);
+    });
+
+    test("a clean case where two lenses report the same false positive is one false positive and one duplicate", () => {
+      const r = matchFindings([bySecurity, byCorrectness], { kind: "clean" }, tolerance);
+      expect(r.falsePositives).toEqual([bySecurity]);
+      expect(r.duplicates).toEqual([byCorrectness]);
+      const s = scoreCase(r, 0);
+      expect([s.tp, s.fp, s.dup, s.findings]).toEqual([0, 1, 1, 1]);
+    });
+
+    test("a repeat of an earlier unmatched finding in a defect case is a duplicate", () => {
+      const r = matchFindings([fl("performance", 50, 50, "a.ts", "Slow loop"), fl("security", 50, 50, "a.ts", "Slow loop")], injection, tolerance);
+      expect(r.falsePositives).toHaveLength(1);
+      expect(r.duplicates).toHaveLength(1);
+      expect(r.missed).toHaveLength(1);
+    });
+  });
 });
 
 describe("scoreCase + aggregateScores", () => {
   test("recall and precision from a defect case", () => {
     const truth: TruthManifest = { kind: "defect", defects: [defect("correctness", 10, 10), defect("security", 20, 20)] };
     const findings = [fl("correctness", 10, 10), fl("performance", 99, 99)]; // 1 tp, 1 fp, 1 missed
-    const s = scoreCase(matchFindings(findings, truth, 3), 2, findings.length);
+    const s = scoreCase(matchFindings(findings, truth, 3), 2);
     expect(s.tp).toBe(1);
     expect(s.fp).toBe(1);
     expect(s.missed).toBe(1);
@@ -67,20 +127,30 @@ describe("scoreCase + aggregateScores", () => {
   });
 
   test("a clean case with no findings scores perfect precision and recall", () => {
-    const s = scoreCase(matchFindings([], { kind: "clean" }, 3), 0, 0);
+    const s = scoreCase(matchFindings([], { kind: "clean" }, 3), 0);
     expect(s.recall).toBe(1);
     expect(s.precision).toBe(1);
     expect(s.fp).toBe(0);
   });
 
   test("aggregate pools counts across cases", () => {
-    const a = scoreCase(matchFindings([fl("correctness", 10, 10)], { kind: "defect", defects: [defect("correctness", 10, 10)] }, 3), 1, 1);
-    const b = scoreCase(matchFindings([fl("security", 5, 5)], { kind: "clean" }, 3), 0, 1);
+    const a = scoreCase(matchFindings([fl("correctness", 10, 10)], { kind: "defect", defects: [defect("correctness", 10, 10)] }, 3), 1);
+    const b = scoreCase(matchFindings([fl("security", 5, 5)], { kind: "clean" }, 3), 0);
     const agg = aggregateScores([a, b]);
     expect(agg.defects).toBe(1);
     expect(agg.tp).toBe(1);
     expect(agg.fp).toBe(1); // the clean case's lone finding
     expect(agg.recall).toBeCloseTo(1);
     expect(agg.falsePositiveRate).toBeCloseTo(0.5); // 1 fp / 2 findings
+    expect(agg.dup).toBe(0);
+  });
+
+  test("aggregate sums duplicates and counts findings after they are removed", () => {
+    const dupe = (): ReturnType<typeof scoreCase> =>
+      scoreCase(matchFindings([fl("security", 5, 5, "a.ts", "X"), fl("correctness", 5, 5, "a.ts", "X")], { kind: "clean" }, 3), 0);
+    const agg = aggregateScores([dupe(), dupe()]);
+    expect(agg.dup).toBe(2);
+    expect(agg.findings).toBe(2);
+    expect(agg.fp).toBe(2);
   });
 });

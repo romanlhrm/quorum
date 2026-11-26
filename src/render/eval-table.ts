@@ -6,15 +6,15 @@ function pct(n: number): string {
 }
 
 function row(label: string, s: AggregateScore): string {
-  return `| ${label} | ${pct(s.recall)} | ${pct(s.precision)} | ${pct(s.falsePositiveRate)} | ${s.tp} | ${s.fp} | ${s.missed} |`;
+  return `| ${label} | ${pct(s.recall)} | ${pct(s.precision)} | ${pct(s.falsePositiveRate)} | ${s.tp} | ${s.fp} | ${s.dup} | ${s.missed} |`;
 }
 
 /** Render the eval result as a Markdown scoreboard. Pure. */
 export function renderEvalTable(r: EvalResult): string {
   const out: string[] = [];
   out.push("## Eval scoreboard", "");
-  out.push("| config | recall | precision | FP-rate | TP | FP | missed |");
-  out.push("|---|---|---|---|---|---|---|");
+  out.push("| config | recall | precision | FP-rate | TP | FP | dup | missed |");
+  out.push("|---|---|---|---|---|---|---|---|");
   out.push(row("reviewers only (no verifier)", r.withoutVerifier));
   out.push(row("+ isolated verifier", r.verifierOnly));
   out.push(row("+ keep rule (full pipeline)", r.withVerifier));

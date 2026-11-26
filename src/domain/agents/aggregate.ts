@@ -3,17 +3,7 @@ import type { RawFinding } from "../schemas/finding.ts";
 import type { Cost, Coverage, DiffSummary, FailedNode, ReviewReport, RunStatus } from "../schemas/report.ts";
 import type { VerifiedFinding, VerifierVerdict } from "../schemas/verdict.ts";
 import { decideKeep, type KeepConfig } from "./decide-keep.ts";
-
-interface Range {
-  readonly file: string;
-  readonly lineStart: number;
-  readonly lineEnd: number;
-}
-
-/** Two findings overlap if they touch the same file and their line ranges intersect. */
-export function overlaps(a: Range, b: Range): boolean {
-  return a.file === b.file && a.lineStart <= b.lineEnd && b.lineStart <= a.lineEnd;
-}
+import { sameConcernOverlap, sameLocation } from "./same-issue.ts";
 
 const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 
@@ -34,7 +24,7 @@ function moreSevere(a: Severity, b: Severity): Severity {
 export function dedupeWithinConcern(findings: RawFinding[]): RawFinding[] {
   const out: RawFinding[] = [];
   for (const finding of findings) {
-    const idx = out.findIndex((o) => o.concern === finding.concern && overlaps(o, finding));
+    const idx = out.findIndex((o) => sameConcernOverlap(o, finding));
     if (idx === -1) {
       out.push(finding);
       continue;
@@ -57,7 +47,7 @@ export function dedupeWithinConcern(findings: RawFinding[]): RawFinding[] {
 export function countVotes(finding: RawFinding, all: RawFinding[]): number {
   const concerns = new Set<string>();
   for (const other of all) {
-    if (overlaps(finding, other)) concerns.add(other.concern);
+    if (sameLocation(finding, other)) concerns.add(other.concern);
   }
   return concerns.size;
 }

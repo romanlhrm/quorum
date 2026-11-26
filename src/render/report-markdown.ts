@@ -1,6 +1,6 @@
 import type { ReviewReport } from "../domain/schemas/report.ts";
 import type { DropReason, VerifiedFinding } from "../domain/schemas/verdict.ts";
-import { overlaps } from "../domain/agents/aggregate.ts";
+import { sameIssue } from "../domain/agents/same-issue.ts";
 
 const SEVERITY_EMOJI: Record<string, string> = {
   critical: "🔴",
@@ -18,18 +18,6 @@ const DROP_SECTIONS: ReadonlyArray<readonly [DropReason, string]> = [
 
 function loc(f: VerifiedFinding): string {
   return f.lineStart === f.lineEnd ? `${f.file}:${f.lineStart}` : `${f.file}:${f.lineStart}–${f.lineEnd}`;
-}
-
-function normTitle(t: string): string {
-  return t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-/** Same issue seen through two lenses: overlapping lines and the same title. */
-function sameIssue(a: VerifiedFinding, b: VerifiedFinding): boolean {
-  if (!overlaps(a, b)) return false;
-  const ta = normTitle(a.title);
-  const tb = normTitle(b.title);
-  return ta === tb || ta.startsWith(tb) || tb.startsWith(ta);
 }
 
 /**

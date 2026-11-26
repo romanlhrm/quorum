@@ -60,16 +60,16 @@ export async function runEval(
     const defects = defectCount(c.truth);
 
     const on = report.findings;
-    onScores.push(scoreCase(matchFindings(on, c.truth, tolerance), defects, on.length));
-    offScores.push(scoreCase(matchFindings(combined, c.truth, tolerance), defects, combined.length));
+    onScores.push(scoreCase(matchFindings(on, c.truth, tolerance), defects));
+    offScores.push(scoreCase(matchFindings(combined, c.truth, tolerance), defects));
 
     const verifierKept = combined.filter((vf) => vf.droppedBy !== "refuted" && vf.droppedBy !== "low-confidence");
-    verifierScores.push(scoreCase(matchFindings(verifierKept, c.truth, tolerance), defects, verifierKept.length));
+    verifierScores.push(scoreCase(matchFindings(verifierKept, c.truth, tolerance), defects));
     for (const vf of combined) verdicts[vf.verdict.unverified ? "unverified" : vf.verdict.outcome]++;
 
     for (const t of THRESHOLDS) {
       const kept = keptAt(combined, { confidenceThreshold: t, voteFloor: deps.cfg.voteFloor });
-      sensScores.get(t)!.push(scoreCase(matchFindings(kept, c.truth, tolerance), defects, kept.length));
+      sensScores.get(t)!.push(scoreCase(matchFindings(kept, c.truth, tolerance), defects));
     }
 
     perCase.push({ name: c.name, kept: on.length, total: combined.length, runStatus: report.runStatus });
