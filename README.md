@@ -1,6 +1,6 @@
 # quorum
 
-A multi-agent code-review engine. A planner splits a diff into a typed DAG of review tasks, specialist reviewers run in parallel, and a separate verifier tries to refute every finding before it reaches the report. It runs offline and deterministically with no API key, so `git clone && bun install && bun test` works in under a minute.
+A multi-agent code-review engine. A planner splits a diff into a set of review tasks, specialist reviewers run in parallel, and a separate verifier tries to refute every finding before it reaches the report. It runs offline and deterministically with no API key, so `git clone && bun install && bun test` works in under a minute.
 
 ```
 diff ─► planner ─► reviewers (parallel, per-concern) ─► verifier (isolated, per-finding) ─► aggregator ─► report + JSONL trace
@@ -15,17 +15,17 @@ It implements one pattern (planner, reviewers, verifier) and puts the work into 
 ## What it does
 
 1. **Runs offline and deterministically.** Every model call goes through an `LLMProvider` port. The default `ReplayProvider` reads content-hash-keyed fixtures and has no network client, so a cache miss throws. `bun test` passes with no key, and CI runs it on a fresh checkout with no secrets configured.
-2. **Handles failure per node.** Each node ends as `success`, `partial`, `failed` or `blocked`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
-3. **Measures the verifier.** The eval reports what the verifier does to precision and to recall, plus a keep-threshold sensitivity sweep.
+2. **Handles failure per node.** Each node ends as `success` or `failed`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
+3. **Scores the pipeline with and without the verifier stage.** The eval reports precision and recall for both, plus a keep-threshold sensitivity sweep. On the committed data the change between the two comes from the keep rule, not from refutations (see The eval).
 4. **Types every boundary.** Zod schemas are the single source of truth. The Anthropic `json_schema` is derived from them, and checks JSON Schema can't express (such as `lineStart ≤ lineEnd`) feed the retry loop.
 5. **Traces every node.** Each node writes a JSONL record with model, tokens, latency, status and parents.
-6. **Builds the DAG from the diff.** The planner chooses and scopes concerns per hunk, so the number and shape of nodes depend on the diff.
+6. **Builds the review tasks from the diff.** The planner chooses and scopes concerns per hunk, so the number of nodes depends on the diff. Every node is created with no parents, so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.
 
 ## Quickstart (offline, no key)
 
 ```bash
 bun install
-bun test                       # 114 tests, no ANTHROPIC_API_KEY needed
+bun test                       # full suite, no API key needed
 bun run typecheck              # strict tsc
 
 bun run review examples/demo.diff   # review a diff (replay mode, offline)
@@ -59,7 +59,7 @@ _Kept by verifier, votes>=2, high-severity · 2 vote(s) · verifier upheld (0.97
 _Kept by verifier, high-severity · 1 vote(s) · verifier upheld (0.90)_
 ```
 
-The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. Neither reviewer flagged the harmless `items.map(...)` line. The trace shows one planner, two reviewers, three verifiers and one aggregator, each with its model tier and token cost. Cost is what the recorded calls would cost live. Latency is replay time, since nothing hits the network.
+The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. Neither reviewer flagged the harmless `items.map(...)` line. The trace shows one planner, two reviewers, three verifiers and one aggregator, each with its model tier and token cost. Token counts in these fixtures are not per-request API usage, so the cost line shows the cost model working, not a real cost. Latency is replay time, since nothing hits the network.
 
 ## Architecture: ports and adapters
 
@@ -103,13 +103,15 @@ Full run-level reproducibility holds in replay mode. With a live model, nodes ar
 Verifier impact: precision 43% → 50% (gain), recall 100% → 100% (no cost).
 ```
 
-The keep-threshold sweep (0.5 / 0.6 / 0.7) is flat on this data, so the gain comes from the verifier's refutations rather than the threshold.
+The reviewers found every planted defect. The dataset pairs a real SQL injection (a user-controlled `name` concatenated into a query) with two clean look-alikes: a constant table name and a `Number()`-coerced id, both concatenated into SQL but not injectable.
 
-The reviewers found every planted defect. The dataset pairs a real SQL injection (a user-controlled `name` concatenated into a query) with two clean look-alikes: a constant table name and a `Number()`-coerced id, both concatenated into SQL but not injectable. The verifier refuted the injection flag on the constant-table case and kept the real one. It upheld a concern on the coerced-id case and a maintainability note about building SQL by concatenation, both defensible. The dataset is 5 hand-built cases, far too small to be a benchmark. What this repo shows is the harness; growing the dataset with real bugs from public repos is the next step.
+The verifier upheld all 10 recorded findings (confidence 0.72 to 0.97) and refuted none. The one finding dropped in the eval, a low-severity "Redundant intermediate variable" note on the constant-table case with one vote, was upheld by the verifier at 0.90 and dropped by the keep rule. So the precision change from 43% to 50% comes from the keep rule, and this dataset does not measure what the verifier's refutations do. The keep-threshold sweep (0.5 / 0.6 / 0.7) lies below the lowest recorded confidence, so it is flat by construction and says nothing about the threshold.
+
+The dataset is 5 hand-built cases, far too small to be a benchmark. What this repo shows is the harness; growing the dataset with real bugs from public repos is the next step.
 
 ### Provenance: how the fixtures were made
 
-The committed fixtures were recorded from live Claude models (opus-4-8 for planner and verifier, sonnet-4-6 for reviewers) on 2026-06-18, through the same content-hash path the replay reader uses. Treat the scoreboard as a worked example of the method on real model output, not as a measure of model quality.
+The committed fixtures were recorded from live Claude models (opus-4-8 for planner and verifier, sonnet-4-6 for reviewers) on 2026-06-18. Treat the scoreboard as a worked example of the method on real model output, not as a measure of model quality.
 
 To re-record from live calls:
 
