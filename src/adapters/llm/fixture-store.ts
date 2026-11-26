@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
+import { FatalProviderError } from "../../domain/ports/llm-provider.ts";
 import type { ResolvedRequest } from "./request-hash.ts";
 
 /**
@@ -8,20 +10,26 @@ import type { ResolvedRequest } from "./request-hash.ts";
  * `model`, `stopReason` and `recordedAt` make the eval's provenance claim
  * honest ("recorded from <model> on <date>") — they live in the VALUE, never
  * the key (a timestamp in the key would break determinism).
+ * The schema is the single definition: the types below are inferred from it.
  */
-export interface FixtureResponse {
-  readonly raw: string;
-  readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
-  readonly model: string;
-  readonly stopReason: string;
-  readonly latencyMs: number;
-  readonly recordedAt: string;
-}
+export const FixtureSchema = z
+  .object({
+    request: z.custom<ResolvedRequest>((v) => typeof v === "object" && v !== null && !Array.isArray(v)),
+    response: z
+      .object({
+        raw: z.string(),
+        usage: z.object({ inputTokens: z.number().int().min(0), outputTokens: z.number().int().min(0) }).strict(),
+        model: z.string(),
+        stopReason: z.string(),
+        latencyMs: z.number(),
+        recordedAt: z.string(),
+      })
+      .strict(),
+  })
+  .strict();
 
-export interface Fixture {
-  readonly request: ResolvedRequest;
-  readonly response: FixtureResponse;
-}
+export type Fixture = z.infer<typeof FixtureSchema>;
+export type FixtureResponse = Fixture["response"];
 
 export function fixturePath(dir: string, hash: string): string {
   return join(dir, `${hash}.json`);
@@ -30,7 +38,12 @@ export function fixturePath(dir: string, hash: string): string {
 export function readFixture(dir: string, hash: string): Fixture | null {
   const path = fixturePath(dir, hash);
   if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, "utf8")) as Fixture;
+  try {
+    return FixtureSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw new FatalProviderError(`replay miss: fixture ${hash}.json is unreadable, not valid JSON, or has the wrong shape (${why})`);
+  }
 }
 
 export function writeFixture(dir: string, hash: string, fixture: Fixture): void {

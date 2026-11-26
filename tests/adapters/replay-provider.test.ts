@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { FixtureSchema } from "../../src/adapters/llm/fixture-store.ts";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { FatalProviderError, type LlmRequest } from "../../src/domain/ports/llm-provider.ts";
@@ -60,6 +61,15 @@ describe("ReplayProvider", () => {
     await expect(provider.complete(req, schema)).rejects.toThrow();
   });
 
+  test("every committed fixture passes the strict Fixture schema", () => {
+    const files = readdirSync("fixtures/llm").filter((f) => f.endsWith(".json"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) {
+      const r = FixtureSchema.safeParse(JSON.parse(readFileSync(join("fixtures/llm", f), "utf8")));
+      expect(r.success, f).toBe(true);
+    }
+  });
+
   test("ReplayProvider throws FatalProviderError for a missing fixture, a truncated fixture file, a non-JSON raw, and a raw that fails the schema", async () => {
     const { hash } = resolveRequest(req, schema);
     const cases: Array<[string, (dir: string) => void]> = [
@@ -68,6 +78,15 @@ describe("ReplayProvider", () => {
       ["non-JSON raw", (dir) => writeFixture(dir, "this is not json")],
       ["raw that fails the schema", (dir) => writeFixture(dir, JSON.stringify({ ok: "nope" }))],
     ];
+    const without = (field: "usage" | "model") => (dir: string) => {
+      writeFixture(dir, JSON.stringify({ ok: true }));
+      const path = join(dir, `${hash}.json`);
+      const f = JSON.parse(readFileSync(path, "utf8"));
+      delete f.response[field];
+      writeFileSync(path, JSON.stringify(f));
+    };
+    cases.push(["a fixture whose response lacks usage", without("usage")]);
+    cases.push(["a fixture whose response lacks model", without("model")]);
     for (const [label, arrange] of cases) {
       const dir = tmp();
       arrange(dir);

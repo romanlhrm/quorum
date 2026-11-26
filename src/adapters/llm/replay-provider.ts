@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { FatalProviderError, type LLMProvider, type LlmRequest, type LlmResult } from "../../domain/ports/llm-provider.ts";
-import { readFixture, type Fixture } from "./fixture-store.ts";
+import { readFixture } from "./fixture-store.ts";
 import { resolveRequest } from "./resolve.ts";
 
 function errMsg(e: unknown): string {
@@ -19,12 +19,7 @@ export class ReplayProvider implements LLMProvider {
 
   async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
     const { hash } = resolveRequest(req, schema);
-    let fixture: Fixture | null;
-    try {
-      fixture = readFixture(this.fixturesDir, hash);
-    } catch (e) {
-      throw new FatalProviderError(`replay miss: fixture ${hash}.json for a "${req.role}" call is not valid JSON (${errMsg(e)})`);
-    }
+    const fixture = readFixture(this.fixturesDir, hash);
     if (fixture === null) {
       throw new FatalProviderError(
         `replay miss: no fixture ${hash}.json for a "${req.role}" call in ${this.fixturesDir}. ` +

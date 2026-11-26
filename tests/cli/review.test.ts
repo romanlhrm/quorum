@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main as evalMain } from "../../src/cli/eval.ts";
@@ -46,6 +46,25 @@ describe("CLI exit code 3 on a fixture error", () => {
     const code = await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir }, { provider });
     expect(code).toBe(3);
     expect(err).toContain("injected provider was used");
+  });
+
+  test("review main() returns 3 when a committed fixture copy lacks response.usage, and 0 for the untouched copy", async () => {
+    cpSync("fixtures/llm", dir, { recursive: true });
+    expect(await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir })).toBe(0);
+    out = "";
+    err = "";
+    for (const f of readdirSync(dir)) {
+      const path = join(dir, f);
+      const fx = JSON.parse(readFileSync(path, "utf8"));
+      if (String(fx.request.system).includes("verifier")) {
+        delete fx.response.usage;
+        writeFileSync(path, JSON.stringify(fx));
+      }
+    }
+    const code = await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir });
+    expect(code).toBe(3);
+    expect(out).toBe("");
+    expect(err).toMatch(/wrong shape/);
   });
 
   test("eval main() returns 3 and writes nothing to stdout when FIXTURES_DIR is empty", async () => {
