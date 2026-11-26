@@ -14,7 +14,6 @@ const rec: TR = {
   concern: null,
   target: null,
   model: "claude-opus-4-8",
-  effort: null,
   inputSummary: "2 hunks",
   outputSummary: "3 tasks",
   tokens: { input: 5, output: 1 },

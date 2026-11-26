@@ -12,7 +12,6 @@ export interface Rate {
 export const PRICING: Record<string, Rate> = {
   "claude-opus-4-8": { inputPerMTok: 5, outputPerMTok: 25 },
   "claude-sonnet-4-6": { inputPerMTok: 3, outputPerMTok: 15 },
-  "claude-haiku-4-5-20251001": { inputPerMTok: 0.8, outputPerMTok: 4 },
 };
 
 export function usdFor(model: string, inputTokens: number, outputTokens: number): number {

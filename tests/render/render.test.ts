@@ -223,8 +223,8 @@ describe("renderReportMarkdown flags an unverified finding", () => {
 
 describe("renderTraceSummary", () => {
   const trace: TraceRecord[] = [
-    { runId: "r", nodeId: "planner", type: "planner", parentNodeIds: [], concern: null, target: null, model: "claude-opus-4-8", effort: null, inputSummary: "2 hunks", outputSummary: "3 tasks", tokens: { input: 500, output: 80 }, latencyMs: 900, attempts: 1, status: "success", error: null, startedAt: 0, endedAt: 900, providerMode: "replay" },
-    { runId: "r", nodeId: "v:f1", type: "verifier", parentNodeIds: ["t:a"], concern: "security", target: { file: "a.ts", hunkIndex: 0 }, model: "claude-opus-4-8", effort: null, inputSummary: "Issue", outputSummary: "refuted", tokens: { input: 200, output: 30 }, latencyMs: 400, attempts: 1, status: "success", error: null, startedAt: 900, endedAt: 1300, providerMode: "replay" },
+    { runId: "r", nodeId: "planner", type: "planner", parentNodeIds: [], concern: null, target: null, model: "claude-opus-4-8", inputSummary: "2 hunks", outputSummary: "3 tasks", tokens: { input: 500, output: 80 }, latencyMs: 900, attempts: 1, status: "success", error: null, startedAt: 0, endedAt: 900, providerMode: "replay" },
+    { runId: "r", nodeId: "v:f1", type: "verifier", parentNodeIds: ["t:a"], concern: "security", target: { file: "a.ts", hunkIndex: 0 }, model: "claude-opus-4-8", inputSummary: "Issue", outputSummary: "refuted", tokens: { input: 200, output: 30 }, latencyMs: 400, attempts: 1, status: "success", error: null, startedAt: 900, endedAt: 1300, providerMode: "replay" },
   ];
 
   test("renders one readable line per node with type, status and model", () => {

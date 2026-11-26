@@ -253,7 +253,6 @@ function traceFor(a: TraceArgs): Omit<TraceRecord, "runId"> {
     concern: a.concern,
     target: a.target,
     model: a.meta?.model ?? null,
-    effort: null,
     inputSummary: a.inputSummary,
     outputSummary: a.outputSummary,
     tokens: a.meta ? { input: a.meta.inputTokens, output: a.meta.outputTokens } : null,

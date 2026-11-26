@@ -124,7 +124,7 @@ bun run eval                                 # replays the freshly recorded resp
 
 ## Model tiering
 
-Tiering is config. The planner and verifier run on the strongest model because their output is hardest to check. The parallel, bounded reviewers run on a mid-tier model, and trivial routing would use the cheapest. Pinned IDs as of June 2026: `claude-opus-4-8`, `claude-sonnet-4-6`, `claude-haiku-4-5-20251001`. Pricing is approximate and used to compare configurations.
+Tiering is config. The planner and verifier run on the strongest model because their output is hardest to check. The parallel, bounded reviewers run on a mid-tier model. Pinned IDs as of June 2026: `claude-opus-4-8`, `claude-sonnet-4-6`. Pricing is approximate and used to compare configurations.
 
 ## Limitations
 

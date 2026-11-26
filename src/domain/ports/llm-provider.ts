@@ -6,7 +6,7 @@ import type { z } from "zod";
  * never imports the SDK. `role` selects the model+effort tier in the adapter,
  * so callers express intent ("this is a verifier call"), not configuration.
  */
-export type Role = "planner" | "reviewer" | "verifier" | "router";
+export type Role = "planner" | "reviewer" | "verifier";
 
 export interface LlmRequest {
   readonly role: Role;
