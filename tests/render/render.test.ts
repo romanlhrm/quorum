@@ -7,7 +7,7 @@ import type { TraceRecord } from "../../src/domain/schemas/trace.ts";
 import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
 
 function finding(id: string, severity: RawFinding["severity"], line: number): RawFinding {
-  return { id, concern: "security", file: "src/api.ts", lineStart: line, lineEnd: line, severity, title: `Issue ${id}`, rationale: "because", suggestedFix: "fix it", reviewerConfidence: 0.9 };
+  return { id, concern: "security", file: "src/api.ts", lineStart: line, lineEnd: line, severity, title: `Issue ${id}`, rationale: "because", suggestedFix: "fix it", reviewerConfidence: 0.9, hunkIndex: 0 };
 }
 function verdict(id: string, outcome: VerifierVerdict["outcome"]): VerifierVerdict {
   return { findingId: id, outcome, verifierConfidence: 0.85, reasoning: "judged", unverified: false };

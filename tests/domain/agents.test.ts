@@ -98,7 +98,7 @@ describe("reviewer", () => {
         { lineStart: 2, lineEnd: 2, severity: "high", title: "Tainted input", rationale: "no validation", suggestedFix: "validate", confidence: 0.9 },
       ],
     });
-    const findings = await review(task, hunk, provider);
+    const { findings } = await review(task, hunk, provider);
     expect(findings).toHaveLength(1);
     const f = findings[0]!;
     expect(f.concern).toBe("security");
@@ -116,7 +116,31 @@ describe("reviewer", () => {
   });
 
   test("returns an empty list when the reviewer finds nothing", async () => {
-    expect(await review(task, hunk, fake({ findings: [] }))).toEqual([]);
+    expect(await review(task, hunk, fake({ findings: [] }))).toEqual({ findings: [], rejected: [] });
+  });
+
+  const cited = (lineStart: number, lineEnd: number) => ({ lineStart, lineEnd, severity: "high", title: "T", rationale: "r", suggestedFix: null, confidence: 0.9 });
+  const hunk1Task = { id: "t:app.ts#1:security", file: "app.ts", hunkIndex: 1, concern: "security" as const };
+  const hunk1 = twoHunkDiff.files[0]!.hunks[1]!;
+
+  test("attaches the task's hunkIndex to every finding", async () => {
+    const { findings } = await review(hunk1Task, hunk1, fake({ findings: [cited(11, 11), cited(10, 10)] }));
+    expect(findings.map((f) => f.hunkIndex)).toEqual([1, 1]);
+  });
+
+  test("rejects a finding whose lines are all outside the hunk, and keeps the others", async () => {
+    const { findings, rejected } = await review(hunk1Task, hunk1, fake({ findings: [cited(900, 900), cited(11, 11)] }));
+    expect(findings.map((f) => f.lineStart)).toEqual([11]);
+    expect(rejected).toEqual([{ lineStart: 900, lineEnd: 900, title: "T" }]);
+  });
+
+  test("accepts a range that only partly leaves the hunk, and rejects one that ends just before it", async () => {
+    const partly = await review(hunk1Task, hunk1, fake({ findings: [cited(12, 40)] }));
+    expect(partly.findings).toHaveLength(1);
+    expect(partly.rejected).toEqual([]);
+    const before = await review(hunk1Task, hunk1, fake({ findings: [cited(1, 9)] }));
+    expect(before.findings).toEqual([]);
+    expect(before.rejected).toHaveLength(1);
   });
 });
 
@@ -132,6 +156,7 @@ describe("verifier", () => {
     rationale: "uses <= instead of <",
     suggestedFix: null,
     reviewerConfidence: 0.8,
+    hunkIndex: 0,
   };
   const hunk = twoHunkDiff.files[0]!.hunks[0]!;
 

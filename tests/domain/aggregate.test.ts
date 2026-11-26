@@ -6,7 +6,7 @@ import type { RawFinding } from "../../src/domain/schemas/finding.ts";
 import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
 
 function f(id: string, concern: Concern, lineStart: number, lineEnd: number, severity: Severity = "medium"): RawFinding {
-  return { id, concern, file: "a.ts", lineStart, lineEnd, severity, title: id, rationale: "r", suggestedFix: null, reviewerConfidence: 0.8 };
+  return { id, concern, file: "a.ts", lineStart, lineEnd, severity, title: id, rationale: "r", suggestedFix: null, reviewerConfidence: 0.8, hunkIndex: 0 };
 }
 function v(findingId: string, outcome: VerifierVerdict["outcome"], confidence = 0.9, unverified = false): VerifierVerdict {
   return { findingId, outcome, verifierConfidence: confidence, reasoning: "x", unverified };

@@ -8,7 +8,7 @@ import type { DagNode } from "./dag/dag.ts";
 import type { NodeStatus } from "./dag/node.ts";
 import { runScheduler } from "./dag/scheduler.ts";
 import type { Diff } from "./diff/diff.types.ts";
-import { hunkByIndex, hunkContainingNewLine } from "./diff/hunk-lookup.ts";
+import { hunkByIndex } from "./diff/hunk-lookup.ts";
 import type { Clock } from "./ports/clock.ts";
 import { FatalProviderError, type LLMProvider } from "./ports/llm-provider.ts";
 import type { Concern } from "./schemas/common.ts";
@@ -161,8 +161,17 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       return "failed";
     }
     try {
-      const findings = await review(node.task, hunk, obs.provider);
+      const { findings, rejected } = await review(node.task, hunk, obs.provider);
       findingsByNode.set(node.id, findings);
+      for (const r of rejected) {
+        failedNodes.push({
+          nodeId: node.id,
+          type: "finding",
+          concern: node.task.concern,
+          file: node.task.file,
+          reason: `finding rejected: "${r.title}" cites lines ${r.lineStart}-${r.lineEnd}, outside hunk ${node.task.hunkIndex}`,
+        });
+      }
       reviewedTasks += 1;
       account(obs.calls[0], "reviewer");
       record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.task.concern, outputSummary: `${findings.length} finding(s)`, start, end: clock.now() }));
@@ -188,7 +197,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
 
   await runScheduler(verifierNodes, concurrency, async (node) => {
     const parent = node.finding.id.replace(/#\d+$/, "");
-    const hunk = hunkContainingNewLine(diff, node.finding.file, node.finding.lineStart);
+    const hunk = hunkByIndex(diff, node.finding.file, node.finding.hunkIndex);
     const obs = observe(provider);
     const start = clock.now();
     try {
@@ -196,7 +205,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       const verdict = await verify(node.finding, hunk, obs.provider);
       verdictByFinding.set(node.finding.id, verdict);
       account(obs.calls[0], "verifier");
-      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: 0 }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.finding.title, outputSummary: verdict.outcome, start, end: clock.now() }));
+      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.finding.title, outputSummary: verdict.outcome, start, end: clock.now() }));
       return "success";
     } catch (e) {
       if (e instanceof FatalProviderError) fatal ??= e;
@@ -208,7 +217,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
         unverified: true,
       });
       failedNodes.push({ nodeId: node.id, type: "verifier", concern: node.finding.concern, file: node.finding.file, reason: errMsg(e) });
-      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: 0 }, meta: obs.calls[0], status: "failed", error: errMsg(e), inputSummary: node.finding.title, outputSummary: "verifier failed (kept unverified)", start, end: clock.now() }));
+      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "failed", error: errMsg(e), inputSummary: node.finding.title, outputSummary: "verifier failed (kept unverified)", start, end: clock.now() }));
       return "failed";
     }
   });

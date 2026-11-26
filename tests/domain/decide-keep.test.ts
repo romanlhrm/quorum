@@ -17,6 +17,7 @@ function finding(severity: RawFinding["severity"]): RawFinding {
     rationale: "r",
     suggestedFix: null,
     reviewerConfidence: 0.7,
+    hunkIndex: 0,
   };
 }
 

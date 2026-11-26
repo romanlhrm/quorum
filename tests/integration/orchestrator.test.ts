@@ -28,16 +28,17 @@ function counterClock(): Clock {
 
 /** A provider that answers by role and can be told to throw for matching requests. */
 function scripted(
-  opts: { failOn?: (req: LlmRequest) => boolean; error?: (msg: string) => Error; planItems?: unknown[] } = {},
+  opts: { failOn?: (req: LlmRequest) => boolean; error?: (msg: string) => Error; planItems?: unknown[]; reviewerLine?: number; onRequest?: (req: LlmRequest) => void } = {},
 ): LLMProvider {
   return {
     async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+      opts.onRequest?.(req);
       if (opts.failOn?.(req)) throw (opts.error ?? ((m) => new Error(m)))(`scripted failure for ${req.role}`);
       let parsed: unknown;
       if (req.role === "planner") {
         parsed = { items: opts.planItems ?? [{ file: "app.ts", hunkIndex: 0, concerns: ["correctness", "security"], reason: "x" }] };
       } else if (req.role === "reviewer") {
-        parsed = { findings: [{ lineStart: 2, lineEnd: 2, severity: "high", title: "Issue", rationale: "r", suggestedFix: null, confidence: 0.9 }] };
+        parsed = { findings: [{ lineStart: opts.reviewerLine ?? 2, lineEnd: opts.reviewerLine ?? 2, severity: "high", title: "Issue", rationale: "r", suggestedFix: null, confidence: 0.9 }] };
       } else {
         parsed = { outcome: "upheld", confidence: 0.9, reasoning: "real" };
       }
@@ -176,6 +177,51 @@ describe("runReview: a run that reviewed nothing is failed", () => {
     expect(report.failedNodes).toEqual([]);
     expect(trace.find((r) => r.type === "aggregator")?.status).toBe("success");
     expect(renderReportMarkdown(report)).toContain("The planner selected nothing for review.");
+  });
+});
+
+describe("runReview: a finding carries its hunk", () => {
+  const twoHunks = parseDiff(
+    [
+      "diff --git a/app.ts b/app.ts",
+      "--- a/app.ts",
+      "+++ b/app.ts",
+      "@@ -1,2 +1,2 @@",
+      " const a = 1;",
+      "-const b = 1;",
+      "+const b = 2;",
+      "@@ -10,2 +10,3 @@",
+      " const j = 9;",
+      "+const k = 10;",
+      " const l = 11;",
+    ].join("\n"),
+  );
+  const hunk1Only = [{ file: "app.ts", hunkIndex: 1, concerns: ["security"], reason: "x" }];
+
+  test("the verifier is shown the finding's own hunk and its trace names that hunk", async () => {
+    const verifierPrompts: string[] = [];
+    const provider = scripted({ planItems: hunk1Only, reviewerLine: 11, onRequest: (r) => r.role === "verifier" && verifierPrompts.push(r.user) });
+    const { report, trace } = await runReview(twoHunks, { ...deps(), provider });
+    expect(report.runStatus).toBe("success");
+    expect(verifierPrompts).toHaveLength(1);
+    expect(verifierPrompts[0]).toContain("@@ -10,2 +10,3 @@");
+    expect(verifierPrompts[0]).not.toContain("@@ -1,2 +1,2 @@");
+    expect(trace.find((r) => r.type === "verifier")?.target?.hunkIndex).toBe(1);
+  });
+
+  test("a finding citing a line outside its hunk gets no verifier call, one coverage gap, and the run is partial", async () => {
+    let verifierCalls = 0;
+    const provider = scripted({ planItems: hunk1Only, reviewerLine: 900, onRequest: (r) => r.role === "verifier" && (verifierCalls += 1) });
+    const { report, trace } = await runReview(twoHunks, { ...deps(), provider });
+    expect(verifierCalls).toBe(0);
+    expect(report.runStatus).toBe("partial");
+    expect(report.findings).toEqual([]);
+    expect(report.coverage).toEqual({ plannedTasks: 1, reviewedTasks: 1 });
+    const gaps = report.failedNodes.filter((n) => n.type === "finding");
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]!.file).toBe("app.ts");
+    expect(gaps[0]!.reason).toContain("900");
+    expect(trace.find((r) => r.type === "reviewer")?.status).toBe("success");
   });
 });
 

@@ -10,9 +10,6 @@ interface M { id: string; file: string; find: string; replace: string }
 
 // Mutants known to survive today. Later hardening tasks remove ids as tests kill them.
 const KNOWN_SURVIVORS = new Set([
-  "verifier-trace-hunkindex",
-  "hunk-lookup-no-first-hunk-fallback",
-  "hunk-lookup-no-range-fallback",
   "matcher-ignores-file",
   "planner-reviews-binary",
   "render-group-ignores-overlap",
@@ -30,12 +27,10 @@ const MUTS: M[] = [
   { id: "dedupe-across-concerns", file: "src/domain/agents/aggregate.ts", find: "o.concern === finding.concern && overlaps(o, finding)", replace: "overlaps(o, finding)" },
   { id: "runstatus-always-success", file: "src/domain/agents/aggregate.ts", find: 'nothingReviewed ? "failed" : input.failedNodes.length > 0 ? "partial" : "success"', replace: '"success"' },
   { id: "runstatus-never-failed", file: "src/domain/agents/aggregate.ts", find: 'nothingReviewed ? "failed" : ', replace: "" },
-  { id: "verifier-trace-hunkindex", file: "src/domain/orchestrator.ts", find: 'target: { file: node.finding.file, hunkIndex: 0 }, meta: obs.calls[0], status: "success"', replace: 'target: { file: node.finding.file, hunkIndex: 7 }, meta: obs.calls[0], status: "success"' },
+  { id: "verifier-trace-hunkindex", file: "src/domain/orchestrator.ts", find: 'target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "success"', replace: 'target: { file: node.finding.file, hunkIndex: 7 }, meta: obs.calls[0], status: "success"' },
   { id: "verifier-fail-not-flagged", file: "src/domain/orchestrator.ts", find: "        unverified: true,", replace: "        unverified: false," },
   { id: "verifier-fail-not-in-failednodes", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: node.id, type: "verifier", concern: node.finding.concern, file: node.finding.file, reason: errMsg(e) });', replace: "" },
   { id: "reviewer-fail-not-in-failednodes", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: node.id, type: "reviewer", concern: node.task.concern, file: node.task.file, reason: errMsg(e) });', replace: "" },
-  { id: "hunk-lookup-no-first-hunk-fallback", file: "src/domain/diff/hunk-lookup.ts", find: "    file.hunks[0]\n", replace: "    undefined\n" },
-  { id: "hunk-lookup-no-range-fallback", file: "src/domain/diff/hunk-lookup.ts", find: "    file.hunks.find((h) => line >= h.newStart && line < h.newStart + h.newLines) ??\n", replace: "" },
   { id: "scheduler-cap-ignored", file: "src/domain/dag/scheduler.ts", find: "if (inFlight.size >= cap) break;", replace: "" },
   { id: "dag-never-blocks", file: "src/domain/dag/dag.ts", find: "p !== undefined && isTerminalFailure(p.status)", replace: "false" },
   { id: "hash-drops-effort", file: "src/adapters/llm/request-hash.ts", find: "    effort: r.effort,\n", replace: "" },
