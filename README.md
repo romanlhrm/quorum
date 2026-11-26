@@ -28,7 +28,7 @@ bun install
 bun test                       # full suite, no API key needed
 bun run typecheck              # strict tsc
 
-bun run review examples/demo.diff   # review a diff (replay mode, offline)
+bun run review examples/demo.diff   # replays the committed example; your own diff needs PROVIDER=live and a key
 bun run eval                        # scored eval over the dataset (offline)
 ```
 

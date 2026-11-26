@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
-import type { LlmRequest } from "../../src/domain/ports/llm-provider.ts";
+import { FatalProviderError, type LlmRequest } from "../../src/domain/ports/llm-provider.ts";
 
 const schema = z.object({ ok: z.boolean() }).strict();
 const req: LlmRequest = { role: "reviewer", system: "S", user: "U", maxTokens: 1024 };
@@ -58,5 +58,25 @@ describe("ReplayProvider", () => {
     writeFixture(dir, JSON.stringify({ ok: "not-a-boolean" }));
     const provider = new ReplayProvider(dir);
     await expect(provider.complete(req, schema)).rejects.toThrow();
+  });
+
+  test("ReplayProvider throws FatalProviderError for a missing fixture, a truncated fixture file, a non-JSON raw, and a raw that fails the schema", async () => {
+    const { hash } = resolveRequest(req, schema);
+    const cases: Array<[string, (dir: string) => void]> = [
+      ["missing fixture", () => {}],
+      ["truncated fixture file", (dir) => writeFileSync(join(dir, `${hash}.json`), '{"request": {"role"')],
+      ["non-JSON raw", (dir) => writeFixture(dir, "this is not json")],
+      ["raw that fails the schema", (dir) => writeFixture(dir, JSON.stringify({ ok: "nope" }))],
+    ];
+    for (const [label, arrange] of cases) {
+      const dir = tmp();
+      arrange(dir);
+      const err = await new ReplayProvider(dir).complete(req, schema).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err, label).toBeInstanceOf(FatalProviderError);
+      expect((err as Error).message, label).toContain(hash);
+    }
   });
 });

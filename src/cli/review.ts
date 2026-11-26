@@ -6,10 +6,14 @@ import { writeTrace } from "../adapters/io/trace-writer.ts";
 import { systemClock } from "../adapters/system-clock.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_FIXTURES_DIR, DEFAULT_KEEP } from "../config.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
-import { runReview } from "../domain/orchestrator.ts";
+import { runReview, type ReviewOutcome } from "../domain/orchestrator.ts";
 import type { Clock } from "../domain/ports/clock.ts";
+import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { renderReportMarkdown } from "../render/report-markdown.ts";
 import { renderTraceSummary } from "../render/trace-summary.ts";
+
+const REPLAY_HINT =
+  "Replay mode only knows the committed examples. To review your own diff run it live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run review <diff-file>";
 
 /** Deterministic counter clock — keeps replay traces stable (no wall time). */
 function counterClock(): Clock {
@@ -17,7 +21,11 @@ function counterClock(): Clock {
   return { now: () => (t += 1) };
 }
 
-export async function main(argv: string[], env: Record<string, string | undefined>): Promise<number> {
+export async function main(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  deps: { provider?: LLMProvider } = {},
+): Promise<number> {
   const file = argv[0];
   if (!file) {
     process.stderr.write("usage: review <diff-file>   (PROVIDER=replay|record|live, default replay)\n");
@@ -32,17 +40,27 @@ export async function main(argv: string[], env: Record<string, string | undefine
   }
 
   const mode = resolveMode(env);
-  const provider = makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
+  const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
   const runId = `run-${createHash("sha256").update(raw, "utf8").digest("hex").slice(0, 8)}`;
   const clock = mode === "replay" ? counterClock() : systemClock;
 
-  const { report, trace } = await runReview(diff, {
-    provider,
-    cfg: DEFAULT_KEEP,
-    concurrency: DEFAULT_CONCURRENCY,
-    runId,
-    clock,
-  });
+  let outcome: ReviewOutcome;
+  try {
+    outcome = await runReview(diff, {
+      provider,
+      cfg: DEFAULT_KEEP,
+      concurrency: DEFAULT_CONCURRENCY,
+      runId,
+      clock,
+    });
+  } catch (e) {
+    if (e instanceof FatalProviderError) {
+      process.stderr.write(`${e.message}\n${REPLAY_HINT}\n`);
+      return 3;
+    }
+    throw e;
+  }
+  const { report, trace } = outcome;
 
   const tracePath = join("runs", `${runId}.jsonl`);
   writeTrace(tracePath, trace);

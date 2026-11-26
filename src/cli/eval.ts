@@ -5,12 +5,15 @@ import { systemClock } from "../adapters/system-clock.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_FIXTURES_DIR, DEFAULT_KEEP } from "../config.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
 import type { Clock } from "../domain/ports/clock.ts";
+import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { TruthManifest } from "../domain/schemas/eval.ts";
-import { runEval, type EvalCase } from "../eval/run-eval.ts";
+import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
 
 const DATASET_DIR = "eval/dataset";
 const MATCH_TOLERANCE = 3; // a finding matches within ±3 lines; concern must match
+const REPLAY_HINT =
+  "Replay mode only knows the committed fixtures. To run the eval live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run eval";
 
 function loadCases(dir: string): EvalCase[] {
   const names = readdirSync(dir)
@@ -29,17 +32,30 @@ function counterClock(): Clock {
   return { now: () => (t += 1) };
 }
 
-export async function main(env: Record<string, string | undefined>): Promise<number> {
+export async function main(
+  _argv: string[],
+  env: Record<string, string | undefined>,
+  deps: { provider?: LLMProvider } = {},
+): Promise<number> {
   const cases = loadCases(env["DATASET_DIR"] ?? DATASET_DIR);
   const mode = resolveMode(env);
-  const provider = makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
+  const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
   const clock = mode === "replay" ? counterClock() : systemClock;
 
-  const result = await runEval(
-    cases,
-    { provider, cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, clock },
-    MATCH_TOLERANCE,
-  );
+  let result: EvalResult;
+  try {
+    result = await runEval(
+      cases,
+      { provider, cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, clock },
+      MATCH_TOLERANCE,
+    );
+  } catch (e) {
+    if (e instanceof FatalProviderError) {
+      process.stderr.write(`${e.message}\n${REPLAY_HINT}\n`);
+      return 3;
+    }
+    throw e;
+  }
 
   process.stdout.write(renderEvalTable(result));
   process.stderr.write(`\n${cases.length} case(s) · provider=${mode}\n`);
@@ -47,5 +63,5 @@ export async function main(env: Record<string, string | undefined>): Promise<num
 }
 
 if (import.meta.main) {
-  process.exit(await main(process.env));
+  process.exit(await main(process.argv.slice(2), process.env));
 }

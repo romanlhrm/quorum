@@ -10,7 +10,7 @@ import { runScheduler } from "./dag/scheduler.ts";
 import type { Diff } from "./diff/diff.types.ts";
 import { hunkByIndex, hunkContainingNewLine } from "./diff/hunk-lookup.ts";
 import type { Clock } from "./ports/clock.ts";
-import type { LLMProvider } from "./ports/llm-provider.ts";
+import { FatalProviderError, type LLMProvider } from "./ports/llm-provider.ts";
 import type { Concern } from "./schemas/common.ts";
 import type { RawFinding } from "./schemas/finding.ts";
 import type { Cost, FailedNode } from "./schemas/report.ts";
@@ -104,6 +104,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   try {
     tasks = await plan(diff, planObs.provider);
   } catch (e) {
+    if (e instanceof FatalProviderError) throw e;
     plannerOk = false;
     failedNodes.push({ nodeId: "planner", type: "planner", concern: null, file: null, reason: errMsg(e) });
   }
@@ -136,6 +137,8 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   }
   const reviewerNodes: ReviewerNode[] = tasks.map((task) => ({ id: task.id, parents: [], status: "pending" as NodeStatus, task }));
   const findingsByNode = new Map<string, RawFinding[]>();
+  // The scheduler swallows a throw from exec, so a fatal error is kept here and rethrown after the phase.
+  let fatal: FatalProviderError | undefined;
 
   await runScheduler(reviewerNodes, concurrency, async (node) => {
     const hunk = hunkByIndex(diff, node.task.file, node.task.hunkIndex);
@@ -153,11 +156,14 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.task.concern, outputSummary: `${findings.length} finding(s)`, start, end: clock.now() }));
       return "success";
     } catch (e) {
+      if (e instanceof FatalProviderError) fatal ??= e;
       failedNodes.push({ nodeId: node.id, type: "reviewer", concern: node.task.concern, file: node.task.file, reason: errMsg(e) });
       record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "failed", error: errMsg(e), inputSummary: node.task.concern, outputSummary: "reviewer failed", start, end: clock.now() }));
       return "failed";
     }
   });
+
+  if (fatal) throw fatal;
 
   const deduped = dedupeWithinConcern([...findingsByNode.values()].flat());
 
@@ -181,6 +187,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: 0 }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.finding.title, outputSummary: verdict.outcome, start, end: clock.now() }));
       return "success";
     } catch (e) {
+      if (e instanceof FatalProviderError) fatal ??= e;
       verdictByFinding.set(node.finding.id, {
         findingId: node.finding.id,
         outcome: "upheld",
@@ -193,6 +200,8 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       return "failed";
     }
   });
+
+  if (fatal) throw fatal;
 
   const items = deduped.map((finding) => ({ finding, verdict: verdictByFinding.get(finding.id)! }));
   return finish(items, failedNodes, { runId, diffSummary, usage, tiering, cfg, runStart, clock, trace, record });

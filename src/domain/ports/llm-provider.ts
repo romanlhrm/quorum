@@ -37,6 +37,15 @@ export interface LlmResult<T> {
   readonly providerMode: ProviderMode;
 }
 
+/**
+ * A provider failure no retry or degraded report can fix (a replay fixture that
+ * does not match the code). `runReview` lets it end the run instead of
+ * recording it as one failed node.
+ */
+export class FatalProviderError extends Error {
+  override readonly name = "FatalProviderError";
+}
+
 export interface LLMProvider {
   complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>>;
 }

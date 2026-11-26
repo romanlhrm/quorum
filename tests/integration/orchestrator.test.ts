@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { runReview } from "../../src/domain/orchestrator.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import type { Clock } from "../../src/domain/ports/clock.ts";
-import type { LLMProvider, LlmRequest, LlmResult } from "../../src/domain/ports/llm-provider.ts";
+import { FatalProviderError, type LLMProvider, type LlmRequest, type LlmResult } from "../../src/domain/ports/llm-provider.ts";
 
 const diff = parseDiff(
   [
@@ -23,10 +23,10 @@ function counterClock(): Clock {
 }
 
 /** A provider that answers by role and can be told to throw for matching requests. */
-function scripted(opts: { failOn?: (req: LlmRequest) => boolean } = {}): LLMProvider {
+function scripted(opts: { failOn?: (req: LlmRequest) => boolean; error?: (msg: string) => Error } = {}): LLMProvider {
   return {
     async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
-      if (opts.failOn?.(req)) throw new Error(`scripted failure for ${req.role}`);
+      if (opts.failOn?.(req)) throw (opts.error ?? ((m) => new Error(m)))(`scripted failure for ${req.role}`);
       let parsed: unknown;
       if (req.role === "planner") {
         parsed = { items: [{ file: "app.ts", hunkIndex: 0, concerns: ["correctness", "security"], reason: "x" }] };
@@ -111,4 +111,24 @@ describe("runReview — degraded", () => {
     expect(report.findings).toEqual([]);
     expect(report.failedNodes.some((n) => n.type === "planner")).toBe(true);
   });
+});
+
+describe("runReview — fatal provider errors end the run", () => {
+  const fatal = (m: string) => new FatalProviderError(m);
+
+  for (const role of ["planner", "reviewer", "verifier"] as const) {
+    test(`runReview rejects on FatalProviderError in the ${role} phase`, async () => {
+      const provider = scripted({ failOn: (req) => req.role === role, error: fatal });
+      const run = runReview(diff, { ...deps(), provider });
+      await expect(run).rejects.toBeInstanceOf(FatalProviderError);
+      await expect(run).rejects.toThrow(`scripted failure for ${role}`);
+    });
+
+    test(`a plain Error in the ${role} phase still degrades without rejecting`, async () => {
+      const provider = scripted({ failOn: (req) => req.role === role });
+      const { report } = await runReview(diff, { ...deps(), provider });
+      expect(report.runStatus).toBe("partial");
+      expect(report.failedNodes.some((n) => n.type === role)).toBe(true);
+    });
+  }
 });
