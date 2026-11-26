@@ -29,5 +29,5 @@ export function sameIssue(a: IssueLike, b: IssueLike): boolean {
   if (!sameLocation(a, b)) return false;
   const ta = normTitle(a.title);
   const tb = normTitle(b.title);
-  return ta === tb || ta.startsWith(tb) || tb.startsWith(ta);
+  return ta !== "" && tb !== "" && (ta === tb || ta.startsWith(tb) || tb.startsWith(ta));
 }

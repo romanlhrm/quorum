@@ -325,7 +325,7 @@ Tests:
 
 **Files:** create `src/domain/agents/same-issue.ts`; modify `src/domain/agents/aggregate.ts`, `src/render/report-markdown.ts`, `src/eval/matcher.ts`, `src/eval/scorer.ts`, `src/eval/run-eval.ts`, `src/render/eval-table.ts`, `scripts/mutate.ts`; tests in new `tests/domain/same-issue.test.ts`, `tests/domain/aggregate.test.ts`, `tests/eval/matcher-scorer.test.ts`, `tests/architecture/boundary.test.ts`
 
-- Move `overlaps` (renamed `sameLocation`) and the title normalisation into `same-issue.ts`, with `sameConcernOverlap` and `sameIssue` as in section 4. `sameIssue` keeps today's title rule: equal, or one a prefix of the other, after normalisation.
+- Move `overlaps` (renamed `sameLocation`) and the title normalisation into `same-issue.ts`, with `sameConcernOverlap` and `sameIssue` as in section 4. `sameIssue` keeps today's title rule: equal, or one a prefix of the other, after normalisation. A title that normalises to nothing is the same issue as no other finding.
 - `dedupeWithinConcern` uses `sameConcernOverlap`. Its result for any input is identical to today's (decision 14).
 - `countVotes` uses `sameLocation`. The vote count for any input is identical to today's (decision 8).
 - `groupSameIssue` (report) uses `sameIssue`.

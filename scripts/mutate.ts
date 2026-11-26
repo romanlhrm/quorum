@@ -51,7 +51,7 @@ const MUTS: M[] = [
   { id: "cli-exit-always-zero", file: "src/cli/review.ts", find: 'return report.runStatus === "failed" ? 1 : 0;', replace: "return 0;" },
   { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable files in diff (empty or binary-only)\\n");\n    return 1;', replace: "    return 0;" },
   { id: "render-group-ignores-overlap", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
-  { id: "same-issue-ignores-title", file: "src/domain/agents/same-issue.ts", find: "return ta === tb || ta.startsWith(tb) || tb.startsWith(ta);", replace: "return true;" },
+  { id: "same-issue-ignores-title", file: "src/domain/agents/same-issue.ts", find: 'return ta !== "" && tb !== "" && (ta === tb || ta.startsWith(tb) || tb.startsWith(ta));', replace: "return true;" },
   { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const flags = best.verdict.unverified", replace: "const flags = false" },
   { id: "pricing-unknown-model-nonzero", file: "src/domain/agents/pricing.ts", find: "if (!rate) return 0;", replace: "if (!rate) return 1;" },
   { id: "finding-schema-range-refine", file: "src/domain/schemas/finding.ts", find: "(f) => f.lineStart <= f.lineEnd", replace: "() => true" },

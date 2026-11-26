@@ -55,6 +55,12 @@ describe("sameIssue", () => {
   test("same title on non-overlapping lines", () => {
     expect(sameIssue(issue("SQL injection", 10, 12), issue("SQL injection", 30, 32))).toBe(false);
   });
+  test("a title that normalises to nothing is the same issue as no other, even at the same location", () => {
+    expect(sameIssue(issue("???", 10, 12), issue("SQL injection", 10, 12))).toBe(false);
+    expect(sameIssue(issue("SQL injection", 10, 12), issue("???", 10, 12))).toBe(false);
+    expect(sameIssue(issue("", 10, 12), issue("SQL injection", 10, 12))).toBe(false);
+    expect(sameIssue(issue("!!!", 10, 12), issue("...", 10, 12))).toBe(false);
+  });
   test("same title in another file", () => {
     expect(sameIssue(issue("SQL injection", 10, 12), issue("SQL injection", 10, 12, "b.ts"))).toBe(false);
   });

@@ -105,6 +105,24 @@ describe("matchFindings", () => {
       expect([s.tp, s.fp, s.dup, s.findings]).toEqual([0, 1, 1, 1]);
     });
 
+    for (const [order, titles] of [
+      ["punctuation title first", ["???", "Slow loop"]],
+      ["punctuation title second", ["Slow loop", "???"]],
+    ] as const) {
+      test(`a title that normalises to nothing is never a duplicate of a finding on the same line (${order})`, () => {
+        const findings = [fl("security", 5, 5, "a.ts", titles[0]), fl("correctness", 5, 5, "a.ts", titles[1])];
+        const s = scoreCase(matchFindings(findings, { kind: "clean" }, tolerance), 0);
+        expect([s.fp, s.dup]).toEqual([2, 0]);
+      });
+    }
+
+    test("an unmatched finding titled like a matched one but on other lines of the same file is not a duplicate", () => {
+      const far = fl("correctness", 60, 60, "a.ts", "SQL injection");
+      const r = matchFindings([bySecurity, far], injection, tolerance);
+      const s = scoreCase(r, 1);
+      expect([s.tp, s.fp, s.dup]).toEqual([1, 1, 0]);
+    });
+
     test("a repeat of an earlier unmatched finding in a defect case is a duplicate", () => {
       const r = matchFindings([fl("performance", 50, 50, "a.ts", "Slow loop"), fl("security", 50, 50, "a.ts", "Slow loop")], injection, tolerance);
       expect(r.falsePositives).toHaveLength(1);
