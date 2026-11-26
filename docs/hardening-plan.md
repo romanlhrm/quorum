@@ -18,7 +18,7 @@
 
 ## 1. What was measured
 
-Everything in this section was executed on `bc7b9a3`, not read off the code.
+Sections 1.1 to 1.6 and 1.8 were executed on `bc7b9a3`. Sections 1.7 and 1.9 were read from the source.
 
 ### 1.1 A stale prompt leaves everything green
 
@@ -66,7 +66,7 @@ Executed disagreements:
 
 ### 1.6 A finding does not carry its hunk
 
-The reviewer knows which hunk it reviewed. The finding does not record it, so the verifier looks the hunk up again from the line number, with two fallbacks (range match, then the file's first hunk). The verifier's trace record hard-codes `hunkIndex: 0`. A finding that cites a line outside its hunk is verified against whichever hunk the fallback picks.
+The reviewer knows which hunk it reviewed. The finding does not record it, so the verifier looks the hunk up again from the line number, with two fallbacks (range match, then the file's first hunk). The verifier's trace record hard-codes `hunkIndex: 0`. Executed on a two-hunk diff: a finding raised on hunk 1 that cites line 900 was verified against hunk 0, upheld, kept, and the run ended `success` with no coverage gap. The verifier's trace record said `hunkIndex: 0`.
 
 ### 1.7 The pipeline is two fan-outs
 
@@ -228,9 +228,10 @@ Tests:
 
 ### Task 4: A run that reviewed nothing is `failed`
 
-**Files:** `src/domain/agents/aggregate.ts:104`, `src/render/report-markdown.ts`, `src/cli/review.ts:54`; tests in `tests/domain/aggregate.test.ts`, `tests/render/render.test.ts`, `tests/cli/review.test.ts`
+**Files:** `src/domain/agents/aggregate.ts:104`, `src/domain/orchestrator.ts:288`, `src/render/report-markdown.ts`, `src/cli/review.ts:54`; tests in `tests/domain/aggregate.test.ts`, `tests/integration/orchestrator.test.ts`, `tests/render/render.test.ts`, `tests/cli/review.test.ts`
 
 - `runStatus` is `failed` when a failed node has `type === "planner"`, else `partial` when any node failed, else `success`.
+- The aggregator's trace record takes its status from the run: `failed` when the run is `failed` (today anything that is not `partial` is traced as `success`). Test: `a run whose planner failed traces the aggregator as failed`.
 - For a `failed` run the report prints "Nothing was reviewed: the planner failed." in place of "No findings survived verification."
 - CLI tests cover: no argument returns 2, an empty or binary-only diff returns 1, a `failed` run returns 1, the demo diff returns 0.
 
@@ -241,14 +242,14 @@ Tests:
 **Files:** `src/domain/agents/decide-keep.ts`, `src/domain/schemas/verdict.ts`, `src/domain/agents/aggregate.ts`, `src/render/report-markdown.ts`, `src/eval/run-eval.ts`, `src/render/eval-table.ts`; tests in `tests/domain/decide-keep.test.ts`, `tests/render/render.test.ts`, `tests/eval/run-eval.test.ts`
 
 - `decideKeep` returns `droppedBy`: `"refuted"`, `"low-confidence"` (upheld below the threshold) or `"keep-rule"` (upheld, confident, one vote, not high severity). `null` when kept.
-- The report has two sections: "Refuted by the verifier" (`refuted`, `low-confidence`) and "Upheld, below the keep rule" (`keep-rule`).
+- The report has three sections, one per reason: "Refuted by the verifier" (`refuted`), "Upheld below the confidence threshold" (`low-confidence`) and "Upheld, below the keep rule" (`keep-rule`). A section with no findings is not printed.
 - The eval gains the `verifierOnly` row and the scoreboard prints three rows. The impact line names both steps.
 - The sweep becomes `0.6, 0.75, 0.85, 0.95`, which brackets the recorded confidences.
 
 Tests:
 
 - One `decideKeep` case per drop reason, plus `confidence === threshold is kept`.
-- `a keep-rule drop is never listed under "Refuted by the verifier"`.
+- `each dropped finding is listed under the heading for its own reason and no other`.
 - `the sweep uses its threshold`: a scripted provider whose verifier answers `upheld` at 0.65; the finding is kept at a 0.6 threshold and dropped at 0.7.
 
 **Check:** `eval-sweep-ignores-threshold` and `keep-threshold-lt-to-lte` leave `KNOWN_SURVIVORS`. `bun run eval` prints three rows; with the current fixtures the first two are equal.
@@ -357,7 +358,7 @@ Calibration first: run charter 3 against `bc7b9a3`. It must find 1.1 (the stale 
 
 ## 10. Assumptions
 
-- All committed diffs (the demo and the five eval cases) have one hunk per file, so Task 6 does not change any verifier prompt. Verified by the Task 6 check.
+- All committed diffs (the demo and the five eval cases) have one hunk per file, and every recorded finding cites a line inside its hunk (checked: 10 of 10), so Task 6 changes no verifier prompt and rejects no recorded finding. The Task 6 check confirms it.
 - Bun 1.4.0 is the version to pin. It is the version this plan was measured on.
 - Nobody depends on the JSON shape of `ReviewReport` or `TraceRecord` outside this repo.
 
@@ -367,7 +368,7 @@ These need an API key and a little spend, so they are not tasks here.
 
 | | Decision | What it buys | Default until decided |
 |---|---|---|---|
-| A | Re-record all fixtures through `PROVIDER=record` on current models | Real token usage, so the cost line becomes true. The first end-to-end run of the live and record paths | The README states what the token numbers are (Task 1) |
+| A | Re-record all fixtures through `PROVIDER=record` on current models | Real token usage, so the cost line becomes true. Fixtures that come from the record path the README documents, which the current ones do not (1.3) | The README states what the token numbers are (Task 1) |
 | B | Grow the dataset: cases the verifier should refute, repeated samples per case, and a `category` enum in the reviewer schema as the identity of an issue | A measurement of the verifier, which today has none (0 refutations in 10 verdicts). Replaces title matching in `sameIssue` | The README says the verifier's effect is unmeasured on this data |
 | C | An eval case with instructions embedded in the diff | Evidence on the main security seam of a tool that feeds untrusted code to a model | Listed under Limitations |
 
