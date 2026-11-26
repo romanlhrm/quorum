@@ -16,9 +16,9 @@ It implements one pattern (planner, reviewers, verifier) and puts the work into 
 
 1. **Runs offline and deterministically.** Every model call goes through an `LLMProvider` port. The default `ReplayProvider` reads content-hash-keyed fixtures and has no network client, so a cache miss throws. `bun test` passes with no key, and CI runs it on a fresh checkout with no secrets configured.
 2. **Handles failure per node.** Each reviewer and verifier node ends as `success` or `failed`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
-3. **Scores the pipeline with and without the verifier stage.** The eval reports precision and recall for both, plus a keep-threshold sensitivity sweep. On the committed data the change between the two comes from the keep rule, not from refutations (see The eval).
+3. **Scores the pipeline step by step.** The eval reports precision and recall for the reviewers alone, then with the isolated verifier, then with the keep rule, plus a keep-threshold sensitivity sweep. On the committed data the verifier refutes nothing, so the only change in the scoreboard comes from the keep rule (see The eval).
 4. **Types every boundary.** Zod schemas are the single source of truth. The Anthropic `json_schema` is derived from them, and checks JSON Schema can't express (such as `lineStart ≤ lineEnd`) feed the retry loop.
-5. **Traces every node.** Each node writes a JSONL record with model, tokens, latency, status and parents.
+5. **Traces every node.** Each node writes a JSONL record with latency, status and parents. A node that calls a model also records the model and its token counts.
 6. **Builds the review tasks from the diff.** The planner chooses and scopes concerns per hunk, so the number of nodes depends on the diff. Every reviewer and verifier node is created with no parents, so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.
 
 ## Quickstart (offline, no key)
@@ -36,30 +36,44 @@ bun run eval                        # scored eval over the dataset (offline)
 
 ### Example: `bun run review examples/demo.diff`
 
-The demo diff adds a SQL-injection-prone query, a possible null dereference, and a line that looks suspicious but is fine. This is the real output from the committed fixtures (recorded from live models, see Provenance), trimmed:
+The demo diff adds a SQL-injection-prone query, a possible null dereference, and a line that looks suspicious but is fine. This is the real output from the committed fixtures (recorded from live models, see Provenance). Long lines are cut with ` ...`. `bun test` checks that every line below is the start of a line the program prints, in order.
 
+<!-- demo:start -->
 ```
 # Code review — run `run-8102fc83`
 
-**Status:** success · **Files:** 1 · **Hunks:** 1
+**Status:** success · **Files:** 1 · **Hunks:** 1 · Reviewed 2 of 2 planned tasks
 **Cost:** ~$0.0843 (11366 in / 1284 out tokens) · **Latency:** 13ms
 
 ## Findings (2 issues, from 3 kept findings)
 
 ### 🔴 critical — src/users.ts:11 · security + correctness
+
 **SQL Injection via string concatenation**
-The `id` parameter is concatenated directly into a raw SQL string without any sanitization or
-parameterization. An attacker who controls `id` can break out of the string literal ...
+
+The `id` parameter is concatenated directly into a raw SQL string without any sanitization or ...
+
 _Suggested fix:_ Use a parameterized query: `this.db.raw('SELECT * FROM users WHERE id = ?', [id])` ...
+
 _Kept by verifier, votes>=2, high-severity · 2 vote(s) · verifier upheld (0.97) · reported by 2 reviewers, shown once_
 
 ### 🟠 high — src/users.ts:15–16 · correctness
-**Null/undefined dereference when cache miss returns null or undefined**
-`this.cache.get(id)` may return `null` or `undefined` if the key is absent ...
-_Kept by verifier, high-severity · 1 vote(s) · verifier upheld (0.90)_
-```
 
-The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. Neither reviewer flagged the harmless `items.map(...)` line. The trace shows one planner, two reviewers, three verifiers and one aggregator, each with its model tier and token cost. Token counts in these fixtures are not per-request API usage, so the cost line shows the cost model working, not a real cost. Latency is replay time, since nothing hits the network.
+**Null/undefined dereference when cache miss returns null or undefined**
+
+`this.cache.get(id)` may return `null` or `undefined` if the key is absent. Accessing `.profile` on ...
+
+_Suggested fix:_ Guard against a missing cache entry: `if (!user || !user.profile) return null;` ...
+
+_Kept by verifier, high-severity · 1 vote(s) · verifier upheld (0.90)_
+
+## Models
+
+planner: claude-opus-4-8 · reviewer: claude-sonnet-4-6 · verifier: claude-opus-4-8
+```
+<!-- demo:end -->
+
+The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. Neither reviewer flagged the harmless `items.map(...)` line. The trace holds one planner, two reviewers, three verifiers and one aggregator. The aggregator makes no model call, so its record has no model or token count. Token counts in these fixtures are not per-request API usage, so the cost line shows the cost model working, not a real cost. In replay the report's latency is read from a counter clock, so it counts clock ticks, not time.
 
 ## Architecture: ports and adapters
 
@@ -92,35 +106,69 @@ Full run-level reproducibility holds in replay mode. With a live model, nodes ar
 
 ## The eval
 
-`bun run eval` runs each dataset case through the pipeline once, then computes every metric by re-applying the pure keep-decision. Numbers from the recorded fixtures:
+`bun run eval` runs each dataset case through the pipeline once, then computes every metric by re-applying the pure keep-decision. This is its output on the recorded fixtures. The same result is committed as `eval/baseline.json`; `bun test` replays the eval and fails if the result differs from that file, and fails if the block below differs from what the program prints.
 
-```
-| config                       | recall | precision | FP-rate | TP | FP | missed |
-|------------------------------|--------|-----------|---------|----|----|--------|
-| reviewers only (no verifier) | 100%   | 43%       | 57%     | 3  | 4  | 0      |
-| + isolated verifier          | 100%   | 50%       | 50%     | 3  | 3  | 0      |
+<!-- eval:start -->
 
-Verifier impact: precision 43% → 50% (gain), recall 100% → 100% (no cost).
-```
+## Eval scoreboard
 
-The reviewers found every planted defect. The dataset pairs a real SQL injection (a user-controlled `name` concatenated into a query) with two clean look-alikes: a constant table name and a `Number()`-coerced id, both concatenated into SQL but not injectable.
+| config | recall | precision | FP-rate | TP | FP | dup | missed |
+|---|---|---|---|---|---|---|---|
+| reviewers only (no verifier) | 100% | 43% | 57% | 3 | 4 | 0 | 0 |
+| + isolated verifier | 100% | 43% | 57% | 3 | 4 | 0 | 0 |
+| + keep rule (full pipeline) | 100% | 50% | 50% | 3 | 3 | 0 | 0 |
 
-The verifier upheld all 10 recorded findings (confidence 0.72 to 0.97) and refuted none. The one finding dropped in the eval, a low-severity "Redundant intermediate variable" note on the constant-table case with one vote, was upheld by the verifier at 0.90 and dropped by the keep rule. So the precision change from 43% to 50% comes from the keep rule, and this dataset does not measure what the verifier's refutations do. The keep-threshold sweep (0.5 / 0.6 / 0.7) lies below the lowest recorded confidence, so it is flat by construction and says nothing about the threshold.
+Verifier verdicts: 7 upheld, 0 refuted, 0 unverified
 
-The dataset is 5 hand-built cases, far too small to be a benchmark. What this repo shows is the harness; growing the dataset with real bugs from public repos is the next step.
+**Impact by step:** verifier: precision 43% → 43% (no change), recall 100% → 100% (no cost); then keep rule: precision 43% → 50% (gain), recall 100% → 100% (no cost).
+
+### Keep-threshold sensitivity
+
+| threshold | recall | precision | FP-rate |
+|---|---|---|---|
+| 0.6 | 100% | 50% | 50% |
+| 0.75 | 100% | 60% | 40% |
+| 0.85 | 100% | 75% | 25% |
+| 0.95 | 33% | 100% | 0% |
+
+### Per case
+
+| case | kept / found | run |
+|---|---|---|
+| coerced-id-sql | 2 / 2 | success |
+| const-table-sql | 1 / 2 | success |
+| n-plus-one | 1 / 1 | success |
+| null-deref | 1 / 1 | success |
+| sql-injection | 1 / 1 | success |
+
+<!-- eval:end -->
+
+### Reading the scoreboard
+
+The reviewers found every planted defect; recall is the same in all three rows. The dataset has one case per planted defect (an SQL injection, a null dereference, an N+1 query) and clean look-alikes: a constant table name and a `Number()`-coerced id, both concatenated into SQL but not injectable.
+
+The verifier upheld every recorded finding and refuted none, so its row is the same as the reviewers-only row. The one finding the keep rule dropped is a low-severity "Redundant intermediate variable" note on the constant-table case, with one vote. The verifier upheld it. So the whole change in precision comes from the keep rule, and this dataset does not measure what the verifier's refutations do.
+
+The sweep re-applies the keep rule at four thresholds. They run from below the lowest recorded verifier confidence to just below the highest, so the sweep is not flat: a stricter threshold raises precision and, at the last one, costs recall.
+
+The dataset is a few hand-built cases, far too small to be a benchmark. What this repo shows is the harness; growing the dataset with real bugs from public repos is the next step.
 
 ### Provenance: how the fixtures were made
 
 The committed fixtures were recorded from live Claude models (opus-4-8 for planner and verifier, sonnet-4-6 for reviewers) on 2026-06-18. Treat the scoreboard as a worked example of the method on real model output, not as a measure of model quality.
 
-To re-record from live calls:
+To re-record from live calls (this needs a key and spends tokens):
 
 ```bash
-export ANTHROPIC_API_KEY=...                 # your key
-PROVIDER=record bun run review examples/demo.diff   # re-records via the same hash path
-PROVIDER=record bun run eval
-bun run eval                                 # replays the freshly recorded responses
+export ANTHROPIC_API_KEY=...                        # your key
+rm fixtures/llm/*                                   # drop the old fixtures, so none is left orphaned
+PROVIDER=record bun run review examples/demo.diff   # records the demo
+PROVIDER=record bun run eval                        # records the eval
+bun run eval --write-baseline                       # replays the new fixtures, rewrites eval/baseline.json
+bun run review examples/demo.diff                   # replays the demo
 ```
+
+Then copy the eval output into the README between the `eval:start` and `eval:end` markers, copy the demo output into the demo block (cut long lines with ` ...`), and run `bun test`. The tests fail until both blocks match what the program prints. The demo pin test in `tests/integration/orchestrator.test.ts` also fails if the new recording changes the demo's findings or votes.
 
 ## Model tiering
 
@@ -130,7 +178,11 @@ Tiering is config. The planner and verifier run on the strongest model because t
 
 - Reviewers see each hunk plus its context lines, not the whole file or repo. Generate the diff with more context (`git diff -U20`) for a wider window. Whole-file and cross-file retrieval are out of scope.
 - One diff in, one report out. One provider (Anthropic). JSONL persistence only.
-- No web UI, no auto-fix, no AST or semantic analysis. Cost is measured, not capped.
+- A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file. Two different defects on the same lines can corroborate each other.
+- The report and the eval treat two findings as one issue when they share a location and their titles match after lowercasing and dropping punctuation, or one title starts with the other. The same defect under a reworded title is shown as two issues, and two different issues whose titles share an opening, on overlapping lines, are shown as one.
+- A planner that selects nothing is a `success` and exits 0, and the report says so. An instruction hidden in a diff could take that route, and no eval case covers it.
+- The verifier's effect is not measured by this dataset: it upheld every recorded finding.
+- No web UI, no auto-fix, no AST or semantic analysis. Cost is estimated from token counts, not capped.
 
 ## Tech
 

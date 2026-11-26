@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeProvider, resolveMode } from "../adapters/llm/make-provider.ts";
 import { systemClock } from "../adapters/system-clock.ts";
@@ -11,6 +11,7 @@ import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
 
 const DATASET_DIR = "eval/dataset";
+const BASELINE_PATH = "eval/baseline.json";
 const MATCH_TOLERANCE = 3; // a finding matches within ±3 lines; concern must match
 const REPLAY_HINT =
   "Replay mode only knows the committed fixtures. To run the eval live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run eval";
@@ -33,7 +34,7 @@ function counterClock(): Clock {
 }
 
 export async function main(
-  _argv: string[],
+  argv: string[],
   env: Record<string, string | undefined>,
   deps: { provider?: LLMProvider } = {},
 ): Promise<number> {
@@ -63,6 +64,11 @@ export async function main(
     throw e;
   }
 
+  if (argv.includes("--write-baseline")) {
+    const path = env["BASELINE_PATH"] ?? BASELINE_PATH;
+    writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
+    process.stderr.write(`baseline written to ${path}\n`);
+  }
   process.stdout.write(renderEvalTable(result));
   process.stderr.write(`\n${cases.length} case(s) · provider=${mode}\n`);
   return 0;

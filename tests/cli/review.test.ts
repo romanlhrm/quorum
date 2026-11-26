@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync,readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main as evalMain } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import { FatalProviderError, type LLMProvider } from "../../src/domain/ports/llm-provider.ts";
+import { renderEvalTable } from "../../src/render/eval-table.ts";
 
 let dir: string;
 let out: string;
@@ -185,5 +186,25 @@ describe("CLI exit codes", () => {
   test("review main() returns 0 for the committed demo diff replayed from the committed fixtures", async () => {
     expect(await reviewMain(["examples/demo.diff"], {})).toBe(0);
     expect(out).toContain("**Status:** success");
+  });
+});
+
+describe("eval --write-baseline", () => {
+  test("writes the result that produced the printed table, and only when asked", async () => {
+    const path = join(dir, "baseline.json");
+    expect(await evalMain([], { BASELINE_PATH: path })).toBe(0);
+    expect(existsSync(path)).toBe(false);
+
+    out = "";
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path })).toBe(0);
+    const written = JSON.parse(readFileSync(path, "utf8"));
+    expect(written.perCase).toHaveLength(5);
+    expect(renderEvalTable(written)).toBe(out);
+  });
+
+  test("writes nothing when the eval cannot replay", async () => {
+    const path = join(dir, "baseline.json");
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path, FIXTURES_DIR: join(dir, "none") })).toBe(3);
+    expect(existsSync(path)).toBe(false);
   });
 });

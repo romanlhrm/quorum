@@ -13,7 +13,7 @@
     "mutate": "bun scripts/mutate.ts"
   },
   "engines": {
-    "bun": ">=1.1.0"
+    "bun": ">=1.4.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.2",

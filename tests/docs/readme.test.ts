@@ -1,0 +1,106 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { main as reviewMain } from "../../src/cli/review.ts";
+import type { EvalResult } from "../../src/eval/run-eval.ts";
+import { renderEvalTable } from "../../src/render/eval-table.ts";
+
+const README = "README.md";
+const BASELINE = "eval/baseline.json";
+
+function lines(text: string): string[] {
+  return text.replace(/\r\n/g, "\n").split("\n").map((l) => l.trimEnd());
+}
+
+/** The lines strictly between two marker lines, each of which must appear exactly once, in order. */
+function between(all: string[], start: string, end: string): string[] {
+  const s = all.flatMap((l, i) => (l.trim() === start ? [i] : []));
+  const e = all.flatMap((l, i) => (l.trim() === end ? [i] : []));
+  if (s.length !== 1 || e.length !== 1 || s[0]! >= e[0]!) {
+    throw new Error(`${README} must hold exactly one ${start} line followed by one ${end} line`);
+  }
+  return all.slice(s[0]! + 1, e[0]!);
+}
+
+/** Drop one blank line from each end of a region. */
+function trimOneBlank(region: string[]): string[] {
+  const out = [...region];
+  if (out[0] === "") out.shift();
+  if (out[out.length - 1] === "") out.pop();
+  return out;
+}
+
+function readme(): string[] {
+  return lines(readFileSync(README, "utf8"));
+}
+
+/** A missing baseline file is an error, never a pass. */
+function readBaseline(): EvalResult {
+  if (!existsSync(BASELINE)) throw new Error(`${BASELINE} is missing; run \`bun run eval --write-baseline\``);
+  return JSON.parse(readFileSync(BASELINE, "utf8")) as EvalResult;
+}
+
+/** The report `bun run review examples/demo.diff` prints, replayed from the committed fixtures. */
+async function renderedDemo(): Promise<string[]> {
+  let out = "";
+  const realOut = process.stdout.write;
+  const realErr = process.stderr.write;
+  process.stdout.write = ((s: string | Uint8Array) => ((out += String(s)), true)) as typeof process.stdout.write;
+  process.stderr.write = (() => true) as typeof process.stderr.write;
+  try {
+    expect(await reviewMain(["examples/demo.diff"], {})).toBe(0);
+  } finally {
+    process.stdout.write = realOut;
+    process.stderr.write = realErr;
+  }
+  return lines(out);
+}
+
+const EXACT_LINES = ["**Status:**", "## Findings", "_Kept by"];
+
+describe("README eval region", () => {
+  test("equals the rendered eval baseline", () => {
+    const region = trimOneBlank(between(readme(), "<!-- eval:start -->", "<!-- eval:end -->"));
+    const rendered = lines(renderEvalTable(readBaseline()));
+    rendered.pop(); // the newline that ends the render
+    expect(region).toEqual(rendered);
+  });
+
+  test("sits outside a code fence", () => {
+    const all = readme();
+    const start = all.findIndex((l) => l.trim() === "<!-- eval:start -->");
+    expect(start).toBeGreaterThan(0);
+    expect(all.slice(0, start).filter((l) => l.startsWith("```")).length % 2).toBe(0);
+  });
+
+  test("no percentage is stated outside the region", () => {
+    const all = readme();
+    const start = all.findIndex((l) => l.trim() === "<!-- eval:start -->");
+    const end = all.findIndex((l) => l.trim() === "<!-- eval:end -->");
+    const outside = [...all.slice(0, start), ...all.slice(end + 1)];
+    expect(outside.filter((l) => /\d\s*%/.test(l))).toEqual([]);
+  });
+});
+
+describe("README demo block", () => {
+  test("every line is a prefix of a rendered report line, in order", async () => {
+    const block = trimOneBlank(between(readme(), "<!-- demo:start -->", "<!-- demo:end -->"));
+    expect(block[0]).toBe("```");
+    expect(block[block.length - 1]).toBe("```");
+    const body = block.slice(1, -1);
+    expect(body.length).toBeGreaterThan(0);
+
+    const rendered = await renderedDemo();
+    let at = 0;
+    for (const line of body) {
+      const exact = EXACT_LINES.some((p) => line.startsWith(p)) || line === "";
+      const text = !exact && line.endsWith(" ...") ? line.slice(0, -4) : line;
+      expect(text === "" && line !== "").toBe(false);
+      const next = rendered.findIndex((r, i) => i >= at && (exact ? r === text : r.startsWith(text)));
+      expect({ line, found: next >= 0 }).toEqual({ line, found: true });
+      at = next + 1;
+    }
+    expect(body.some((l) => l.startsWith("**Status:**"))).toBe(true);
+    expect(body.some((l) => l.startsWith("## Findings"))).toBe(true);
+    expect(body.some((l) => l.startsWith("_Kept by"))).toBe(true);
+  });
+});
