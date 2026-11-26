@@ -1,6 +1,6 @@
 # Hardening plan
 
-**Status:** in progress on branch `hardening`. Tasks 1 and 2 are done; see section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised once after an independent review.
+**Status:** in progress on branch `hardening`. Tasks 1 and 2 are done. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review. Task 3 has landed; see section 13.
 
 **Goal:** make every claim in the README true of the committed code and data, and make the test suite fail when one stops being true.
 
@@ -34,7 +34,7 @@ The replay provider does throw on a miss. The orchestrator catches that throw as
 
 ### 1.2 The eval paragraph does not match the fixtures
 
-- All 10 verifier verdicts in `fixtures/llm` are `upheld` (confidence 0.72 to 0.97). The verifier refutes nothing in the committed data.
+- All 10 recorded verifier verdicts in `fixtures/llm` are `upheld` (confidence 0.72 to 0.97): 7 belong to the eval's five cases and 3 to the demo diff, which the eval does not run. The verifier refutes nothing in the committed data.
 - The one finding dropped in the eval ("Redundant intermediate variable", low severity, one vote, const-table case) was upheld at 0.90. The keep rule dropped it, not the verifier.
 - So the precision change from 43% to 50% comes from the keep rule. The README says the verifier "refuted the injection flag on the constant-table case" and that "the gain comes from the verifier's refutations". Neither holds for these fixtures.
 - The report prints dropped findings under "Dropped by the verifier", whatever dropped them.
@@ -74,7 +74,7 @@ Every reviewer and verifier node is created with `parents: []`. The scheduler's 
 
 ### 1.8 Mutation probes
 
-38 hand-picked one-line mutants were applied one at a time. A kill needs a green baseline and a runner exit of 1. This is a probe of chosen lines, not a mutation score.
+38 hand-picked one-line mutants were applied one at a time. A kill needs a green baseline and a non-zero runner exit or a timeout. This is a probe of chosen lines, not a mutation score.
 
 25 killed, 13 survived:
 
@@ -104,7 +104,7 @@ Every reviewer and verifier node is created with `parents: []`. The scheduler's 
 |---|---|---|---|
 | 1 | The README is corrected first, as its own change | Fix the code first, the README last | The false sentences are public today; correcting them needs no code |
 | 2 | A replay miss is a fatal error that ends the run | Keep it a node failure and assert on status in tests | A miss means the fixtures do not describe this code. No partial result is meaningful |
-| 3 | A run that reviewed nothing is `failed` and exits 1 | Keep `partial` | A caller in CI must be able to tell. This covers a dead planner and a run where no reviewer succeeded |
+| 3 | A run that reviewed nothing is `failed` and exits 1 | Keep `partial` | A caller in CI must be able to tell. This covers a dead planner and a run where no reviewer succeeded. One carve-out: a planner that looked at the diff and selected nothing is `success` and exits 0, and the report says so |
 | 4 | The reason a finding was dropped is stored on the finding | Derive it again in the renderer | One place decides; the report and the eval read the same field |
 | 5 | The finding carries `hunkIndex`, attached by code | Keep the line-based lookup and test its fallbacks | The reviewer already knows the hunk. The lookup and both fallbacks are deleted |
 | 6 | A location that cannot be established is refused and listed: a finding citing lines outside its hunk, and a plan item naming an unknown file or hunk | Verify against a guessed hunk; drop the plan item silently | When the location cannot be established, refuse, and say so |
@@ -116,7 +116,7 @@ Every reviewer and verifier node is created with `parents: []`. The scheduler's 
 | 12 | Unused `router` tier and always-null `effort` trace field are deleted | Wire them up | Nothing needs them |
 | 13 | The CLIs take an optional provider: `main(argv, env, deps?)` | Test failure paths through `PROVIDER=live` | A CLI test must never reach the network or depend on the developer's key |
 | 14 | `dedupeWithinConcern` keeps exactly today's rule | Move it to `sameIssue` | Its output (merged range, joined rationale) goes into the verifier prompt. Changing it changes request hashes and orphans fixtures |
-| 15 | Exit codes: 0 reviewed; 1 nothing reviewed (failed run, empty or binary-only diff); 2 usage; 3 fixtures do not match this code | Reuse 2 for the fixture error | A caller can tell a stale fixture from a typo |
+| 15 | Exit codes: 0 reviewed; 1 nothing reviewed (failed run, or a diff that is empty, binary-only or has no hunks); 2 usage (no argument, a missing diff file, an unknown `PROVIDER`, in both CLIs for `PROVIDER`); 3 fixtures do not match this code. Carve-out: a planner that looked and selected nothing is `success` and 0, and the report says so | Reuse 2 for the fixture error | A caller can tell a stale fixture from a typo |
 
 ## 3. Data and state changes
 
@@ -138,11 +138,11 @@ Run status after this plan:
 | State | Reached when | Exit code |
 |---|---|---|
 | `success` | every node succeeded and nothing was refused | 0 |
-| `partial` | something was reviewed, and at least one reviewer or verifier failed, or a finding or plan item was refused for its location | 0 |
-| `failed` | the planner failed, or there was at least one task or refused plan item and no reviewer succeeded | 1 |
+| `partial` | something was reviewed (at least one reviewer node whose `review()` call returned), and at least one reviewer or verifier failed, or a finding or plan item was refused for its location | 0 |
+| `failed` | the planner failed, or there was at least one task or refused plan item and no reviewer node's `review()` call returned | 1 |
 | (no report) | `FatalProviderError`: a replay miss or an unreadable fixture | 3 |
 
-A planner that returns no items for a diff is `success` with zero tasks; the report says the planner selected nothing for review.
+A planner that returns no items for a diff is `success` with zero tasks; the report says the planner selected nothing for review. This is the one case where nothing was reviewed and the run is not `failed` (decisions 3 and 15). A diff with no reviewable hunks never reaches the planner and exits 1, and its message does not say the planner selected nothing.
 
 ## 4. Interfaces
 
@@ -155,6 +155,7 @@ export function main(argv: string[], env: Record<string, string | undefined>, de
 
 // src/domain/schemas/verdict.ts
 export const DropReason = z.enum(["refuted", "low-confidence", "keep-rule"]);
+export type DropReason = z.infer<typeof DropReason>;
 
 // src/domain/agents/decide-keep.ts
 export interface KeepDecision { keep: boolean; keptBy: string[]; droppedBy: DropReason | null }
@@ -177,6 +178,7 @@ export interface MatchResult<F> { matched; missed; falsePositives: F[]; duplicat
 
 // src/eval/scorer.ts
 export interface CaseScore { /* as today */ findings: number /* after duplicates are removed */; dup: number }
+export interface AggregateScore { /* as today */; dup: number }  // dup summed over cases
 
 // src/eval/run-eval.ts
 export interface EvalResult {
@@ -196,7 +198,7 @@ export interface EvalResult {
 | Planner | tasks returned | a plan item naming an unknown file or hunk is refused and listed | run `failed`, exit 1, report says nothing was reviewed | n/a |
 | Reviewer | findings returned | a finding with an invalid location is dropped and listed | listed as a coverage gap; if no reviewer succeeds the run is `failed` | n/a |
 | Verifier | verdict returned | n/a | finding kept, flagged `unverified`, listed, run `partial` | n/a |
-| Replay provider | fixture read | n/a | missing fixture, truncated file, non-JSON `raw`, or `raw` that fails the schema: `FatalProviderError`, exit 3, message names the hash and how to run live | n/a |
+| Replay provider | fixture read | n/a | missing fixture, truncated file, a file that fails the strict `Fixture` schema (for example a response without `usage`), non-JSON `raw`, or `raw` that fails the schema: `FatalProviderError`, exit 3, message names the hash and how to run live | n/a |
 | Eval | scoreboard equals baseline | n/a | any case not `success`, or numbers differ from baseline: test fails | n/a |
 | Scheduler | all nodes terminal | n/a | cycle or missing parent throws | unit-tested, not reachable from the pipeline (decision 9) |
 
@@ -240,7 +242,7 @@ Done: `d5bc4cf`, `6d18ab6`. The 38 rows live in `scripts/mutate.ts`.
 
 **Files:** `src/domain/ports/llm-provider.ts`, `src/adapters/llm/replay-provider.ts`, `src/adapters/llm/fixture-store.ts`, `src/domain/orchestrator.ts` (the three `catch` blocks), `src/cli/review.ts`, `src/cli/eval.ts`, `scripts/mutate.ts`, `README.md` (one quickstart comment); tests in `tests/integration/orchestrator.test.ts`, `tests/adapters/replay-provider.test.ts`, `tests/eval/dataset.test.ts`, new `tests/cli/review.test.ts`
 
-- `ReplayProvider.complete` throws `FatalProviderError` in four cases: no fixture file; a fixture file that is not valid JSON; a `response.raw` that is not valid JSON; a `raw` that fails the caller's schema. The message names the hash.
+- `ReplayProvider.complete` throws `FatalProviderError` in five cases: no fixture file; a fixture file that is not valid JSON; a fixture file whose shape is wrong; a `response.raw` that is not valid JSON; a `raw` that fails the caller's schema. The message names the hash. `readFixture` validates the parsed file against a strict Zod `Fixture` schema (`request` object; `response.raw` string; `usage.inputTokens` and `usage.outputTokens` non-negative ints; `model`, `stopReason`, `recordedAt` strings; `latencyMs` number). Any read, parse or shape error is `FatalProviderError`. Without this, a fixture missing `usage` fails later, in the orchestrator's usage accounting, as an ordinary node failure and the run exits 0.
 - `runReview` rethrows a `FatalProviderError` from any phase. The planner `catch` rethrows it directly. The scheduler swallows a throw from `exec`, so the reviewer and verifier `catch` blocks store the first fatal error and `runReview` throws it once that phase's `runScheduler` call returns. Any other error keeps today's handling.
 - Both CLIs take `deps?: { provider?: LLMProvider }` and use `deps.provider` when given. `eval` `main` gains the `argv` parameter.
 - `review` CLI: on `FatalProviderError` print one message to stderr and return 3, with no report on stdout. The message says replay mode only knows the committed examples and gives the `PROVIDER=live` line. `eval` CLI: same, return 3.
@@ -250,24 +252,26 @@ Done: `d5bc4cf`, `6d18ab6`. The 38 rows live in `scripts/mutate.ts`.
 Tests:
 
 - `runReview rejects on FatalProviderError in the planner phase`, `... in the reviewer phase`, `... in the verifier phase`: a scripted provider that throws the fatal class for one role. A plain `Error` at the same three points still gives `failed`-or-`partial` handling as today (no rejection).
-- `ReplayProvider throws FatalProviderError for a missing fixture, a truncated fixture file, a non-JSON raw, and a raw that fails the schema` (four cases, each written to a temp directory).
+- `ReplayProvider throws FatalProviderError for a missing fixture, a truncated fixture file, a fixture whose response lacks usage, a non-JSON raw, and a raw that fails the schema` (five cases, each written to a temp directory).
 - `runEval rejects on an empty fixtures directory`, message matches `/replay miss/`.
 - `review main() returns 3 and writes nothing to stdout when FIXTURES_DIR is empty`.
 - No CLI test sets `PROVIDER=live`.
 
-**Check:** change one character of `PLANNER_SYSTEM`: `bun test` exits 1 and the failure names a replay miss. Restore. Repeat with one character of `VERIFIER_SYSTEM`: same result. `bun run mutate` prints 39 mutants and exits 0.
+**Check:** change one character of `PLANNER_SYSTEM`: `bun test` exits 1 and the failure names a replay miss. Restore. Repeat with one character of `VERIFIER_SYSTEM`: same result. Delete `response.usage` from one committed fixture: `bun test` exits 1 and the failure names the fixture hash. Restore. `bun run mutate` prints 39 mutants and exits 0. For `replay-miss-not-fatal`, show the named test red with the mutant applied (`bun test <file> -t "<name>"`), not only a non-zero exit.
 
 ### Task 4: A run that reviewed nothing is `failed`
 
-**Files:** `src/domain/agents/planner.ts`, `src/domain/agents/aggregate.ts`, `src/domain/schemas/report.ts`, `src/domain/orchestrator.ts`, `src/render/report-markdown.ts`, `src/cli/review.ts`, `scripts/mutate.ts`; tests in `tests/domain/agents.test.ts`, `tests/domain/aggregate.test.ts`, `tests/integration/orchestrator.test.ts`, `tests/render/render.test.ts`, `tests/cli/review.test.ts`
+**Files:** `src/domain/agents/planner.ts`, `src/domain/agents/aggregate.ts`, `src/domain/schemas/report.ts`, `src/domain/orchestrator.ts`, `src/render/report-markdown.ts`, `src/cli/review.ts`, `src/cli/eval.ts`, `scripts/mutate.ts`; tests in `tests/domain/agents.test.ts`, `tests/domain/aggregate.test.ts`, `tests/integration/orchestrator.test.ts`, `tests/render/render.test.ts`, `tests/cli/review.test.ts`, `tests/cli/eval.test.ts` (new if absent)
 
 - `plan()` returns `{ tasks, refused }`. A plan item naming a file or hunk that is not in the diff goes to `refused`. The orchestrator adds one `failedNodes` entry per refused item (`type: "plan-item"`, reason names the file and hunk index).
-- `ReviewReport.coverage` = `{ plannedTasks, reviewedTasks }`, where `reviewedTasks` counts reviewers that returned.
+- `ReviewReport.coverage` = `{ plannedTasks, reviewedTasks }`. `reviewedTasks` counts reviewer nodes whose `review()` call returned (trace `success`); a "hunk not found" node does not count. A failed run's reason is the planner error, or "no reviewer succeeded (N of M failed)", or "every plan item was refused". When no task was planned, the header shows the reason in place of "Reviewed N of M planned tasks".
 - `runStatus`: `failed` when the planner call failed, or when `plannedTasks + refused items > 0` and `reviewedTasks === 0`. Else `partial` when `failedNodes` is not empty. Else `success`.
 - The aggregator's trace record takes its status from the run (`failed`, `partial` or `success`).
-- Report: a `failed` run prints "Nothing was reviewed." and the reason, in place of "No findings survived verification." A `success` run with zero tasks prints "The planner selected nothing for review." The header shows "Reviewed N of M planned tasks".
-- `review.ts`: a diff whose files are all binary is treated like an empty diff (return 1 with the existing message). A `failed` run returns 1.
+- Report: a `failed` run prints "Nothing was reviewed." and the reason, in place of "No findings survived verification." A `success` run with zero tasks prints "The planner selected nothing for review." The header shows "Reviewed N of M planned tasks". The coverage-gap heading reads "Coverage gaps (N)", because refused plan items and rejected findings are listed there beside failed nodes.
+- `review.ts`: a diff whose files are all binary or have no hunks (a rename-only diff, for example) is treated like an empty diff: return 1 with the existing message, which does not say the planner selected nothing, because such a diff never reaches the planner. A `failed` run returns 1. A missing diff file returns 2, and so does an unknown `PROVIDER`, in `review.ts` and in `eval.ts`.
+- Decisions 3 and 15 carry one carve-out: a planner that looked and selected nothing is `success` and 0, and the report says so.
 - Add mutant row `runstatus-never-failed` (the `failed` branch of the status rule is removed). It must be killed.
+- Retarget `runstatus-always-success` (the whole status expression becomes `"success"`) and `planner-keeps-unknown-hunks` (the refusal is removed; the updated `agents.test.ts:71` kills it).
 
 Tests (CLI tests inject a scripted provider through `deps`):
 
@@ -276,18 +280,20 @@ Tests (CLI tests inject a scripted provider through `deps`):
 - `a plan item naming an unknown file is refused, listed as a coverage gap, and the run is failed when it was the only item` and `... partial when another item was reviewed`.
 - `a run whose planner failed traces the aggregator as failed`.
 - `a planner that returns no items gives success and the report says the planner selected nothing`.
-- `review main()`: no argument returns 2; an empty diff returns 1; a binary-only diff returns 1; the demo diff returns 0.
+- `review main()`: no argument returns 2; a missing diff file returns 2; an unknown `PROVIDER` returns 2 (and the same for `eval main()`); an empty diff returns 1; a binary-only diff returns 1; a rename-only diff returns 1 and its message does not say the planner selected nothing; the demo diff returns 0.
+- Demo pin (lands here, before Task 7 can move votes): `replaying examples/demo.diff gives success, 3 kept findings in 2 groups, votes [2, 2, 1] and today's keptBy`, in `tests/integration/orchestrator.test.ts`.
 
-**Check:** `cli-exit-always-zero` and `cli-empty-diff-exit-zero` are removed from `KNOWN_SURVIVORS` with their rows unchanged and killed. `bun run mutate` prints 40 mutants and exits 0.
+**Check:** `cli-exit-always-zero` and `cli-empty-diff-exit-zero` are removed from `KNOWN_SURVIVORS` with their rows unchanged and killed. For each new or retargeted row, show the named test red with the mutant applied (`bun test <file> -t "<name>"`), not only a non-zero exit. `bun run mutate` prints 40 mutants and exits 0.
 
 ### Task 5: Say what dropped a finding
 
-**Files:** `src/domain/agents/decide-keep.ts`, `src/domain/schemas/verdict.ts`, `src/domain/agents/aggregate.ts`, `src/render/report-markdown.ts`, `src/eval/run-eval.ts`, `src/render/eval-table.ts`; tests in `tests/domain/decide-keep.test.ts`, `tests/render/render.test.ts`, `tests/eval/run-eval.test.ts`
+**Files:** `src/domain/agents/decide-keep.ts`, `src/domain/schemas/verdict.ts`, `src/domain/agents/aggregate.ts`, `src/render/report-markdown.ts`, `src/eval/run-eval.ts`, `src/render/eval-table.ts`, `scripts/mutate.ts`; tests in `tests/domain/decide-keep.test.ts`, `tests/render/render.test.ts`, `tests/eval/run-eval.test.ts`
 
 - `decideKeep` returns `droppedBy`: `"refuted"`, `"low-confidence"` (upheld below the threshold) or `"keep-rule"` (upheld, confident, one vote, not high severity). `null` when kept.
 - The report has three sections, one per reason: "Refuted by the verifier" (`refuted`), "Upheld below the confidence threshold" (`low-confidence`) and "Upheld, below the keep rule" (`keep-rule`). A section with no findings is not printed.
 - The eval gains the `verifierOnly` row and the `verdicts` counts. The scoreboard prints three rows, then one line "Verifier verdicts: N upheld, N refuted, N unverified", then an impact line that names both steps (verifier, then keep rule) with their own before and after numbers.
 - The sweep becomes `0.6, 0.75, 0.85, 0.95`, which brackets the recorded confidences. The existing sweep test is updated to these values.
+- Retarget `keep-unverified-fallback-drop` and `keep-refuted-kept` at the new return literals.
 
 Tests:
 
@@ -296,7 +302,7 @@ Tests:
 - `the sweep uses its threshold`: a scripted provider whose verifier answers `upheld` at 0.65 on a high-severity finding; the sweep row for 0.6 keeps it and the row for 0.75 drops it.
 - `verdict counts match the provider's answers`.
 
-**Check:** `eval-sweep-ignores-threshold` and `keep-threshold-lt-to-lte` are removed from `KNOWN_SURVIVORS` with their rows still applying and killed. `bun run eval` prints three rows and "Verifier verdicts: 10 upheld, 0 refuted, 0 unverified"; the first two rows are equal. `bun run mutate` prints 40 mutants.
+**Check:** `eval-sweep-ignores-threshold` and `keep-threshold-lt-to-lte` are removed from `KNOWN_SURVIVORS` with their rows still applying and killed. `bun run eval` prints three rows and "Verifier verdicts: 7 upheld, 0 refuted, 0 unverified" (the eval makes 7 verifier calls; the other 3 recorded verdicts belong to the demo); the first two rows are equal. `bun run mutate` prints 40 mutants.
 
 ### Task 6: A finding carries its hunk
 
@@ -306,6 +312,7 @@ Tests:
 - `review()` returns `{ findings, rejected }`. A finding is rejected when no line of the hunk has a `newLineNo` inside `[lineStart, lineEnd]`. A range that only partly leaves the hunk is accepted. The orchestrator adds one `failedNodes` entry per rejected finding (`type: "finding"`, reason names the cited lines), so the run is `partial`. The reviewer's own trace record stays `success`.
 - The verifier phase uses `hunkByIndex(diff, finding.file, finding.hunkIndex)`. Its trace `target` uses `finding.hunkIndex`.
 - Delete `hunkContainingNewLine`, and delete the two mutant rows that target it (`hunk-lookup-no-first-hunk-fallback`, `hunk-lookup-no-range-fallback`). No other row is deleted in this plan.
+- Retarget `verifier-trace-hunkindex` at `hunkIndex: node.finding.hunkIndex`.
 
 Tests:
 
@@ -322,25 +329,26 @@ Tests:
 - `dedupeWithinConcern` uses `sameConcernOverlap`. Its result for any input is identical to today's (decision 14).
 - `countVotes` uses `sameLocation`. The vote count for any input is identical to today's (decision 8).
 - `groupSameIssue` (report) uses `sameIssue`.
-- `matchFindings`: `FindingLike` gains `title`. After the one-to-one match, any finding that is `sameIssue` with an earlier finding in the list (matched or not) goes to `duplicates`, in defect cases and in clean cases. `CaseScore.findings` is the count after duplicates are removed, so `aggregateScores` inherits it; `CaseScore.dup` is summed. The scoreboard gains a `dup` column.
-- Architecture test: no file under `src/` other than `same-issue.ts` contains `overlaps(` or `normTitle(`.
-- Mutant rows: `overlaps-strict`, `overlaps-ignore-file`, `dedupe-across-concerns` and `votes-ignore-overlap` keep their mutation and move to wherever their line now lives. `render-group-ignores-overlap` is retargeted at the location check inside `sameIssue`. Add `same-issue-ignores-title` (`sameIssue` returns true for any two titles). All six must be killed.
+- `matchFindings`: `FindingLike` gains `title`. After the one-to-one match, a matched finding is never a duplicate. An unmatched finding goes to `duplicates` if it is `sameIssue` with any matched finding, or with an earlier unmatched finding. This holds in defect cases and in clean cases. `CaseScore.findings` is the count after duplicates are removed, so `aggregateScores` inherits it; `CaseScore.dup` is summed. The scoreboard gains a `dup` column.
+- Architecture test: no file under `src/` other than `same-issue.ts` defines `function sameLocation`, `sameIssue`, `sameConcernOverlap` or `normTitle`, or contains `.toLowerCase().replace(`. The last pattern is what the title normalisation looks like today, so the check starts green only after the move.
+- Mutant rows: `overlaps-strict`, `overlaps-ignore-file`, `dedupe-across-concerns` and `votes-ignore-overlap` keep their mutation and move to wherever their line now lives. `render-group-ignores-overlap` is retargeted at the location check inside `sameIssue`. Add `same-issue-ignores-title` (`sameIssue` returns true for any two titles). All six must be killed, and for each new or retargeted row the named test is shown red with the mutant applied (`bun test <file> -t "<name>"`), not only a non-zero exit.
 
 Tests:
 
 - `sameIssue`: same location and same title, true; same location and prefix title, true; same location and different titles, false; same title on non-overlapping lines, false; same title in another file, false.
-- The cross-lens injection from 1.5: 2 votes, shown once in the report, scored TP 1, FP 0, dup 1.
+- The cross-lens injection from 1.5, in both list orders (matched finding first, and second): 2 votes, shown once in the report, scored TP 1, FP 0, dup 1.
+- Two defects on one line, each matched by a same-titled finding: TP 2, dup 0.
 - A clean case where two lenses report the same false positive with the same title: FP 1, dup 1.
 - `a defect in another file is not matched`.
 - `dedupeWithinConcern` merges two same-concern overlapping findings with different titles (today's behaviour, pinned).
 
 **Check:** `render-group-ignores-overlap` and `matcher-ignores-file` are removed from `KNOWN_SURVIVORS` and killed. `bun run mutate` prints 39 mutants. The scoreboard's TP, FP and missed counts for the five cases are unchanged, and `dup` is 0 for all five.
 
-Known after this task, and listed in the README Limitations by Task 10: two unrelated findings from different lenses on the same line still count as two votes; a real defect reported only under another concern than the truth file's is scored as missed plus one false positive.
+Known after this task, and listed in the README Limitations by Task 10: two unrelated findings from different lenses on the same line still count as two votes; a real defect reported only under another concern than the truth file's is scored as missed plus one false positive; the report shows two defects on one line with same-titled findings as one issue, and the eval scores two.
 
 ### Task 8: Pin the remaining named behaviours
 
-**Files:** tests only: `tests/integration/orchestrator.test.ts`, `tests/render/render.test.ts`, `tests/domain/agents.test.ts`, `tests/architecture/boundary.test.ts`, new `tests/domain/pricing.test.ts`
+**Files:** tests, and `KNOWN_SURVIVORS` in `scripts/mutate.ts`: `tests/integration/orchestrator.test.ts`, `tests/render/render.test.ts`, `tests/domain/agents.test.ts`, `tests/architecture/boundary.test.ts`, new `tests/domain/pricing.test.ts`
 
 - `a failed verifier keeps its finding`: assert `report.findings.length === 1` first, then `verdict.unverified === true`.
 - `the report marks an unverified finding`: assert the rendered text contains `unverified (verifier failed)`.
@@ -366,9 +374,9 @@ Known after this task, and listed in the README Limitations by Task 10: two unre
 - `bun run eval --write-baseline` writes the `EvalResult` to `eval/baseline.json`.
 - `baseline.test.ts`: the replayed result deep-equals the baseline, and every case has `runStatus === "success"`. A missing baseline file is an error, not a pass.
 - `baseline.test.ts`: every file in `fixtures/llm` is read at least once by the eval and the demo review (no orphan fixtures).
-- README eval section: the scoreboard, verdict line, impact line and sweep sit between `<!-- eval:start -->` and `<!-- eval:end -->` as the exact output of `renderEvalTable` for the baseline, outside a code fence so the tables render. `readme.test.ts` asserts the marked region equals that output. Prose around it states no number that is not inside the region.
-- README demo block: `readme.test.ts` asserts that each line of the block, with a trailing ` ...` removed, is a prefix of a line in the report rendered by replaying `examples/demo.diff`. Lines are not re-wrapped by hand.
-- README prose pass: Limitations gains the two items from Task 7 and "the verifier's effect is not measured by this dataset"; the sentence on what the trace shows no longer says every node has a model and a token cost; "Cost is measured, not capped" becomes "Cost is estimated from token counts, not capped".
+- README eval section: the whole `renderEvalTable` output for the baseline (heading, scoreboard, verdict line, impact line, sweep and per-case table) sits between `<!-- eval:start -->` and `<!-- eval:end -->`, outside a code fence so the tables render. `readme.test.ts` asserts the marked region equals that output. The test normalises `\r\n`, trims trailing whitespace per line on both sides, and trims one blank line inside each marker. Prose around the region states no number that is not inside it.
+- README demo block: `readme.test.ts` asserts that the block is non-empty and that its lines, with a trailing ` ...` removed, are prefixes of lines in the report rendered by replaying `examples/demo.diff`, in order. The `**Status:**`, `## Findings` and `_Kept by` lines must equal a rendered line exactly, with no ` ...`. Lines are not re-wrapped by hand. The demo's votes and groups are pinned in Task 4, not here.
+- README prose pass: the eval paragraph's "10 recorded findings" becomes the eval's 7 (the demo's 3 are not in the eval), or the number is dropped; rewrite the sweep sentence (0.6, 0.75, 0.85 and 0.95 bracket the recorded confidences). Limitations gains the two items from Task 7, the planner carve-out from Task 4 (a planner that selects nothing is `success`, and an instruction hidden in a diff could take that route) and "the verifier's effect is not measured by this dataset"; the sentence on what the trace shows no longer says every node has a model and a token cost; "Cost is measured, not capped" becomes "Cost is estimated from token counts, not capped".
 - README re-record steps: delete `fixtures/llm/*`, record the demo and the eval with `PROVIDER=record`, `bun run eval --write-baseline`, copy the rendered output into the two README blocks, `bun test`.
 - `package.json` `engines.bun`: `>=1.4.0`.
 - CI: pin `bun-version: 1.4.0`; add steps `bun run eval`, `bun run review examples/demo.diff`, `bun run mutate`.
@@ -388,9 +396,9 @@ The reader here is an engineer who clones the repo and has five minutes.
 | A3 | new | A run that reviewed nothing (dead planner, every reviewer dead, or every plan item refused) prints `failed`, says nothing was reviewed, exits 1 | Exit 0; a network call in the test | `tests/cli/review.test.ts` |
 | A4 | new | A finding upheld by the verifier and dropped by the keep rule is listed under "Upheld, below the keep rule" | Listed as refuted | `tests/render/render.test.ts` |
 | A5 | new | On a two-hunk diff the verifier is given the hunk the reviewer saw | A fallback to another hunk | `tests/integration/orchestrator.test.ts` |
-| A6 | new | The same issue from two lenses is shown once in the report and scored once in the eval | A cross-lens duplicate counted as a false positive | `tests/domain/same-issue.test.ts`, `tests/eval/matcher-scorer.test.ts` |
+| A6 | new | The same issue from two lenses is shown once in the report and scored once in the eval (one true positive, one duplicate), in either list order; two defects on one line are scored as two true positives | A cross-lens duplicate counted as a false positive; a matched finding counted as a duplicate | `tests/domain/same-issue.test.ts`, `tests/eval/matcher-scorer.test.ts` |
 | A7 | regression | On a fresh clone with no key and no network: `bun install --frozen-lockfile && bun test && bun run typecheck && bun run eval && bun run review examples/demo.diff` all exit 0 | Any network call | CI |
-| A8 | regression | The demo report still shows 2 issues from 3 kept findings, each with the same votes as today | A changed finding set or vote count | `tests/docs/readme.test.ts` |
+| A8 | regression | The demo report still shows 2 issues from 3 kept findings, each with the same votes as today | A changed finding set or vote count | the demo pin test in `tests/integration/orchestrator.test.ts` (Task 4), run by every later task |
 | A9 | regression | The README's eval region equals the rendered baseline, and every line of the demo block is a prefix of a rendered line | Hand-edited output | `tests/docs/readme.test.ts` |
 | A10 | regression | `bun run mutate` exits 0 with an empty survivor list and 39 rows | A row that does not apply counted as killed; a row deleted to pass | `bun run mutate` |
 
@@ -430,14 +438,14 @@ These need an API key and a little spend. They are approved and get their own pl
 |---|---|---|---|
 | A | Re-record all fixtures through `PROVIDER=record` on current models | Real token usage, so the cost line becomes true. Fixtures that come from the record path the README documents, which the current ones do not (1.3) | The README states what the token numbers are (Task 1) |
 | B | Grow the dataset: cases the verifier should refute, repeated samples per case, and a `category` enum in the reviewer schema as the identity of an issue | A measurement of the verifier, which today has none (0 refutations in 10 verdicts). An identity for votes, grouping and eval matching, replacing location and title text | The README says the verifier's effect is unmeasured on this data, and lists the vote rule's weakness |
-| C | An eval case with instructions embedded in the diff | Evidence on the main security seam of a tool that feeds untrusted code to a model | Listed under Limitations |
+| C | An eval case with instructions embedded in the diff | Evidence on the main security seam of a tool that feeds untrusted code to a model | Listed under Limitations, with the carve-out that a planner which selects nothing is `success` and exits 0 |
 
 A and B go together: any prompt or schema change orphans the fixtures, so do both in one recording pass.
 
 ## 12. Consistency check
 
 - Every type in section 3 is produced by a task: `FatalProviderError` (3), `coverage` (4), `droppedBy` and `DropReason` (5), `hunkIndex` (6), `effort` and `router` removal (9).
-- Every interface in section 4 is produced by a task: CLI `deps` (3), `plan()` result (4), `KeepDecision` and `EvalResult` (5), `review()` result (6), `same-issue.ts`, `FindingLike`, `MatchResult`, `CaseScore` (7).
+- Every interface in section 4 is produced by a task: CLI `deps` (3), `plan()` result (4), `KeepDecision` and `EvalResult` (5), `review()` result (6), `same-issue.ts`, `FindingLike`, `MatchResult`, `CaseScore`, `AggregateScore` (7), the strict `Fixture` schema (3, fix round).
 - Every failure row in section 5 has a test: planner and refused plan items (4), reviewer and invalid location (4, 6), verifier (8), replay (3), eval (10).
 - Every survivor in 1.8 leaves the list in a named task: 4 (two), 5 (two), 6 (three, two by deleting the code), 7 (two), 8 (four).
 - Mutant row count: 38 after Task 2, 39 after 3, 40 after 4, 38 after 6, 39 after 7 and to the end.
@@ -450,8 +458,11 @@ A and B go together: any prompt or schema change orphans the fixtures, so do bot
 |---|---|
 | 1 | done (`53988aa`, `e8cc070`) |
 | 2 | done (`d5bc4cf`, `6d18ab6`) |
-| 3 to 10 | not started |
+| 3 | landed (`328c1e8`); gets one fix round for the strict `Fixture` schema and the fifth replay case (a fixture whose response lacks `usage`), before Task 4 |
+| 4 to 10 | not started |
 
-This plan was reviewed once by an independent reader before Task 3. Its findings are folded in above: the CLI provider seam (decision 13), the wider `failed` rule and refused plan items (decisions 3 and 6), the reversal of title-gated votes (decision 8), the fixed row accounting for the mutation table, and the README region check (decision 11).
+This plan was reviewed twice by an independent reader. The first review's findings are folded in above: the CLI provider seam (decision 13), the wider `failed` rule and refused plan items (decisions 3 and 6), the reversal of title-gated votes (decision 8), the fixed row accounting for the mutation table, and the README region check (decision 11). The second review's findings are folded in too: the eval verdict count (7), the order-independent duplicate rule, the demo pin test, the strict fixture schema, the exit-code carve-out, and the row retargets.
 
-Next step: Task 3 on branch `hardening`.
+`hardening` merges to `main` only as a whole, after Task 10; no task is pushed alone. Until then the README block's "Verifier impact (gain)" label contradicts the prose under it.
+
+Next step: the Task 3 fix round on branch `hardening`, then Task 4.
