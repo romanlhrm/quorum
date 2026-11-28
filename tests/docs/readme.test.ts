@@ -355,3 +355,16 @@ describe("README Limitations and escape list state what the round B9 pins show (
     }
   });
 });
+
+describe("README Limitations state what the round B12 pins show (I-N5, I-N2)", () => {
+  // The pins behind these sentences: the I-N5 and I-N2 rows in tests/integration/coverage.test.ts.
+  test("each sentence is in the README", () => {
+    const text = readFileSync(README, "utf8");
+    for (const sentence of [
+      "it is read as a hunk of that file: when message lines come before it, that whole section is listed and not reviewed; when it is the message's first line, the message lines after it are reviewed as that hunk.",
+      "With `--output-indicator-new` or `--output-indicator-old` set to a space, git marks the added or removed lines with a space, so they are read as context: not reviewed as changes, and no gap is listed.",
+    ]) {
+      expect(text).toContain(sentence);
+    }
+  });
+});

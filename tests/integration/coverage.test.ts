@@ -401,6 +401,10 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a git log -p message line that is an indented | quoted hunk header is listed", logMessage("    | @@ -1 +1 @@") + sec("one.ts"), "partial", [outside(1, 5)], ["one.ts#0"]],
     ["UTF-16LE text of an indented message line, after a blank line that ends a section, is listed by its first line", sec("one.ts") + L("") + Buffer.from("    msg\n", "utf16le").toString("utf8"), "partial", [outside(2, 8)], ["one.ts#0"]],
     ["lone-CR text that starts with a full commit header, whose only matching piece is a diff --git line, is listed by its line", sec("one.ts") + cr("commit 2222222", "diff --git a/i.png b/i.png", "Binary files a/i.png and b/i.png differ"), "partial", [outside(1, 7)], ["one.ts#0"]],
+    // Round B12, I-N5 (README Limitations): a column-0 hunk header that is a message's first line, after another commit's last hunk, is read as that file's next hunk with the message lines after it.
+    ["git log -p --format=%B whose older commit's subject is a column-0 hunk header: the message lines after it are reviewed as a hunk of b.ts", git("git-log-p-message-hunk-header-first-line"), "partial", [outside(1, 1)], ["q.ts#0", "b.ts#0", "b.ts#1", "a.ts#0"]],
+    // Round B12, I-N2 (README Limitations, outside the contract): with --output-indicator-new=' ' the added lines read as context.
+    ["git diff --output-indicator-new=' ': the added lines are read as context and no gap is listed", git("git-diff-output-indicator-new-space"), "success", [], ["e0.js#0", "other.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
@@ -415,6 +419,11 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     expect({ hunks: diff.files[0]!.hunks.length, first: diff.unplaced[0] }).toEqual({ hunks: 0, first: 5 });
     const { report, shown } = await run(raw);
     expect({ status: report.runStatus, shown: shown.length }).toEqual({ status: "failed", shown: 0 });
+  });
+
+  test("git diff --output-indicator-new=' ': e0.js's added lines are context lines of its parsed hunk (I-N2)", () => {
+    const hunk = parseDiff(git("git-diff-output-indicator-new-space")).files[0]!.hunks[0]!;
+    expect(hunk.lines.map((l) => `${l.kind}:${l.content}`)).toEqual(["context:function f() {", "del:  const a = 1;", "del:  return 1;", "context:  const a = 2;", "context:  return 2;", "context:}"]);
   });
 
   test("the two input-level gaps (hunk-header-shaped lines, lone-CR sections) have distinct node ids", async () => {
