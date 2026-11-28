@@ -16,10 +16,12 @@ function moreSevere(a: Severity, b: Severity): Severity {
 }
 
 /**
- * Collapse findings that report the SAME issue: same concern + overlapping
- * lines. The survivor takes the widest range, the highest severity, the union
- * of rationales and the max confidence. Different concerns on the same lines
- * stay separate — they are genuinely different issues.
+ * Merge findings of the same concern on overlapping lines, whatever their titles.
+ * Each finding merges into the first earlier survivor it overlaps. The survivor
+ * keeps its id, title and hunk, and takes the widest range, the highest severity,
+ * the rationales joined unless equal, the max confidence and the first fix. A
+ * survivor is not compared again after it widens, so two survivors can still
+ * overlap. Different concerns on the same lines stay separate.
  */
 export function dedupeWithinConcern(findings: RawFinding[]): RawFinding[] {
   const out: RawFinding[] = [];

@@ -21,7 +21,7 @@ export interface EvalResult {
   readonly verifierOnly: AggregateScore;
   /** What the verifier answered across every finding, counted once per finding. */
   readonly verdicts: { upheld: number; refuted: number; unverified: number };
-  /** Keep-threshold sweep, so the locked 0.6 reads as robust not fitted. */
+  /** The same findings scored again with the keep rule at each of four thresholds. */
   readonly sensitivity: Array<{ threshold: number; score: AggregateScore }>;
   readonly perCase: Array<{ name: string; kept: number; total: number; runStatus: string }>;
 }
