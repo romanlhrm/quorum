@@ -20,15 +20,15 @@ export function sameConcernOverlap(a: RawFinding, b: RawFinding): boolean {
   return a.concern === b.concern && sameLocation(a, b);
 }
 
-/** Lower-case; every run of characters that are not letters, combining marks or digits, in any script, becomes one space. */
+/** Lower-case, each run of whitespace becomes one space, trim. Nothing else is removed or folded. */
 function normTitle(t: string): string {
-  return t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  return t.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/** The same issue seen twice: a shared location and the same title (equal, or one a prefix of the other). */
+/** The same issue seen twice: a shared location and equal titles after `normTitle`, holding a letter or digit in some script. */
 export function sameIssue(a: IssueLike, b: IssueLike): boolean {
   if (!sameLocation(a, b)) return false;
   const ta = normTitle(a.title);
   const tb = normTitle(b.title);
-  return ta !== "" && tb !== "" && (ta === tb || ta.startsWith(tb) || tb.startsWith(ta));
+  return ta === tb && /[\p{L}\p{N}]/u.test(ta);
 }

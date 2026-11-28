@@ -324,13 +324,28 @@ describe("report grouping: a finding joins a group only when it is the same issu
     expect(groupSameIssue([B, A, C].map(vf)).map((g) => g.map((x) => x.id))).toEqual([["B", "A"], ["C"]]);
   });
 
-  test("a prefix title and a punctuation-only difference each group through the shared rule (A2-I5)", () => {
+  test("neither a prefix title nor a punctuation-only difference groups, and a case-only difference groups, through the shared rule (A2-I5, B5)", () => {
     const prefix = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL injection"), at("q", "correctness", 5, 5, "SQL injection via the id parameter")]));
-    expect(prefix.match(/^### /gm)).toHaveLength(1);
-    expect(prefix).toContain("security + correctness");
+    expect(prefix.match(/^### /gm)).toHaveLength(2);
+    expect(prefix).not.toContain("security + correctness");
     const punct = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL-injection!"), at("q", "correctness", 5, 5, "sql injection")]));
-    expect(punct.match(/^### /gm)).toHaveLength(1);
-    expect(punct).toContain("security + correctness");
+    expect(punct.match(/^### /gm)).toHaveLength(2);
+    expect(punct).not.toContain("security + correctness");
+    const cased = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL-Injection"), at("q", "correctness", 5, 5, "sql-injection")]));
+    expect(cased.match(/^### /gm)).toHaveLength(1);
+    expect(cased).toContain("security + correctness");
+  });
+
+  test("two lenses on one line whose titles differ by one word are two issues (B5, class S)", () => {
+    const md = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL injection"), at("q", "correctness", 5, 5, "SQL injection here")]));
+    expect(md).toContain("## Findings (2 kept)");
+    expect(md.match(/^### /gm)).toHaveLength(2);
+  });
+
+  test("two lenses on one line whose titles differ only in case are one issue (B5, class S)", () => {
+    const md = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL Injection"), at("q", "correctness", 5, 5, "sql injection")]));
+    expect(md).toContain("## Findings (1 issue, from 2 kept findings)");
+    expect(md).toContain("security + correctness");
   });
 
   for (const order of ["unverified first", "unverified second"] as const) {

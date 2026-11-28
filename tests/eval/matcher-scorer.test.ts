@@ -147,10 +147,10 @@ describe("matchFindings", () => {
       expect(r.missed).toHaveLength(1);
     });
 
-    // A2-I5: the duplicate rule reads the shared sameIssue, prefix and punctuation rules included.
+    // A2-I5: the duplicate rule reads the shared sameIssue, which has no prefix rule and does not fold punctuation (B5).
     for (const [rule, titles] of [
-      ["a prefix title", ["SQL injection", "SQL injection via the id parameter"]],
-      ["a title that differs only in punctuation", ["SQL-injection!", "sql injection"]],
+      ["a prefix title (not a duplicate)", ["SQL injection", "SQL injection via the id parameter"]],
+      ["a title that differs only in punctuation (not a duplicate)", ["SQL-injection!", "sql injection"]],
       ["titles that differ only in non-ASCII letters (not a duplicate)", ["Hard-coded '密码' in source", "Hard-coded '用户' in source"]],
     ] as const) {
       test(`a clean case, two lenses on one line, ${rule}`, () => {
@@ -159,6 +159,18 @@ describe("matchFindings", () => {
         expect([s.fp, s.dup]).toEqual(rule.endsWith("(not a duplicate)") ? [2, 0] : [1, 1]);
       });
     }
+
+    test("a clean case, two lenses on one line, titles that differ by one word: two false positives, no duplicate (B5, class S)", () => {
+      const findings = [fl("security", 5, 5, "a.ts", "SQL injection"), fl("correctness", 5, 5, "a.ts", "SQL injection here")];
+      const s = scoreCase(matchFindings(findings, { kind: "clean" }, tolerance), 0);
+      expect([s.fp, s.dup]).toEqual([2, 0]);
+    });
+
+    test("a clean case, two lenses on one line, titles that differ only in case: one false positive, one duplicate (B5, class S)", () => {
+      const findings = [fl("security", 5, 5, "a.ts", "SQL Injection"), fl("correctness", 5, 5, "a.ts", "sql injection")];
+      const s = scoreCase(matchFindings(findings, { kind: "clean" }, tolerance), 0);
+      expect([s.fp, s.dup]).toEqual([1, 1]);
+    });
   });
 });
 
