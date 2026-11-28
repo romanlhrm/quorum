@@ -574,3 +574,75 @@ describe("CLI: the eval's match tolerance", () => {
     expect(await runWithFindingOffBy(4)).toBe("| + keep rule (full pipeline) | 0% | 0% | 100% | 0 | 1 | 0 | 1 |");
   });
 });
+
+describe("CLI: the exit-code table the README's exit-code paragraph states (C6-I1)", () => {
+  // Each row through the review CLI's main: the exit code, the report's Status (or "-" with no report), whether a
+  // report was printed, and how many planner calls the run made. The README paragraph and its Limitations bullet
+  // must say what this table shows.
+  interface Script {
+    planner?: unknown;
+    reviewer?: (n: number) => unknown;
+  }
+  const scripted = (s: Script): { provider: LLMProvider; plannerCalls: () => number } => {
+    let planner = 0;
+    let reviewer = 0;
+    return {
+      plannerCalls: () => planner,
+      provider: {
+        async complete(req, schema) {
+          let parsed: unknown;
+          if (req.role === "planner") {
+            planner += 1;
+            parsed = s.planner;
+          } else if (req.role === "reviewer") parsed = s.reviewer ? s.reviewer(reviewer++) : { findings: [] };
+          else parsed = { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+          if (parsed instanceof Error) throw parsed;
+          if (parsed === undefined) throw new Error(`no script for ${req.role}`);
+          return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+        },
+      },
+    };
+  };
+  const text = (path: string, n = 3) => [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, `@@ -0,0 +1,${n} @@`, ...Array.from({ length: n }, (_, i) => `+const v${i} = ${i};`)];
+  const binaryNoHunk = (path: string) => [`diff --git a/${path} b/${path}`, "index 1111111..2222222 100644", `Binary files a/${path} and b/${path} differ`];
+  const binaryWithHunk = (path: string) => [...binaryNoHunk(path), "@@ -1,1 +1,1 @@", "-x", "+y"];
+  const noPath = ["diff --git a/x b/x", "--- /dev/null", "+++ /dev/null", "@@ -0,0 +1,1 @@", "+z"];
+  const item = (file: string, hunkIndex: number, concerns: string[]) => ({ file, hunkIndex, concerns, reason: "x" });
+  const finding = { findings: [{ lineStart: 1, lineEnd: 1, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] };
+  const down = new Error("down");
+  const both = { items: [item("a.ts", 0, ["security", "correctness"])] };
+
+  type Row = { exit: number; status: string; report: "printed" | "none"; plannerCalls: number };
+  const rows: Array<[string, string[], Script, Row]> = [
+    ["the planner throws", text("a.ts"), { planner: down }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
+    ["every reviewer fails", text("a.ts"), { planner: both, reviewer: () => down }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
+    ["some reviewers fail", text("a.ts"), { planner: both, reviewer: (n) => (n === 0 ? down : finding) }, { exit: 0, status: "partial", report: "printed", plannerCalls: 1 }],
+    ["every plan item is unknown", text("a.ts"), { planner: { items: [item("a.ts", 5, ["security"]), item("zz.ts", 0, ["security"])] } }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
+    ["every hunk is refused (a binary section with a hunk)", binaryWithHunk("img.png"), {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
+    ["every hunk is refused (a section with no path)", noPath, {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
+    ["an empty file", [""], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
+    ["a binary-only diff", binaryNoHunk("img.png"), {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
+    ["a rename-only diff", ["diff --git a/old.ts b/new.ts", "similarity index 100%", "rename from old.ts", "rename to new.ts"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
+    ["a mode-change-only diff", ["diff --git a/run.sh b/run.sh", "old mode 100644", "new mode 100755"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
+    ["plain diff -u output, with no line starting diff --git", ["--- a/x.ts", "+++ b/x.ts", "@@ -1 +1 @@", "-a", "+b"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
+    ["one reviewable section and one binary section with no hunk", [...text("a.ts"), ...binaryNoHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "success", report: "printed", plannerCalls: 1 }],
+    ["one reviewable section and one binary section with a hunk", [...text("a.ts"), ...binaryWithHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "partial", report: "printed", plannerCalls: 1 }],
+    ["the planner selects nothing, no coverage gap", text("a.ts"), { planner: { items: [] } }, { exit: 0, status: "success", report: "printed", plannerCalls: 1 }],
+    ["the planner selects nothing, gap: a binary section with a hunk", [...text("a.ts"), ...binaryWithHunk("img.png")], { planner: { items: [] } }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
+    ["the planner selects nothing, gap: a repeated path", [...text("a.ts"), ...text("a.ts", 2)], { planner: { items: [] } }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
+    ["the planner selects nothing, gap: a section with no path", [...text("a.ts"), ...noPath], { planner: { items: [] } }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
+  ];
+
+  for (const [name, lines, script, expected] of rows) {
+    test(name, async () => {
+      const path = join(dir, "row.diff");
+      writeFileSync(path, [...lines, ""].join("\n"));
+      const { provider, plannerCalls } = scripted(script);
+      const exit = await reviewMain([path], {}, { provider });
+      const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+      if (tracePath !== undefined) rmSync(tracePath, { force: true });
+      const status = /^\*\*Status:\*\* (\w+)/m.exec(out)?.[1] ?? "-";
+      expect({ exit, status, report: out.length > 0 ? "printed" : "none", plannerCalls: plannerCalls() }).toEqual(expected);
+    });
+  }
+});

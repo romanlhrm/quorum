@@ -263,3 +263,20 @@ describe("README claims about the committed data", () => {
     expect(readmeText()).toContain("Pricing is approximate and feeds only the report's cost line.");
   });
 });
+
+describe("README exit codes (C6-I1)", () => {
+  // The rows behind these sentences: "CLI: the exit-code table the README's exit-code paragraph states" in tests/cli/review.test.ts.
+  test("the exit-code paragraph and the Limitations bullet state the one rule the exit-code table pins", () => {
+    const text = readFileSync(README, "utf8");
+    for (const sentence of [
+      "`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when the run is `failed`: the planner failed, or there was something to review (a planned task, a refused plan item, or a section listed under Coverage gaps) and no reviewer returned a result.",
+      "It also exits 1, with no report, when the diff holds no hunk at all. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none.",
+      "A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0.",
+      "- A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0, and the report says so.",
+      "On a diff with a coverage gap, a planner that selects nothing makes the run `failed`, and it exits 1.",
+    ]) {
+      expect(text).toContain(sentence);
+    }
+    expect(text).not.toContain("A planner that selects nothing is a `success`");
+  });
+});
