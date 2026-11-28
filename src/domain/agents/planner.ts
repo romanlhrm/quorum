@@ -54,6 +54,7 @@ export async function plan(
   const tasks: ReviewTask[] = [];
   const refused: Array<{ file: string; hunkIndex: number }> = [];
   for (const item of result.parsed.items) {
+    if (refused.some((r) => r.file === item.file && r.hunkIndex === item.hunkIndex)) continue; // refused once, listed once
     if (!known.has(`${item.file}#${item.hunkIndex}`)) {
       refused.push({ file: item.file, hunkIndex: item.hunkIndex });
       continue;

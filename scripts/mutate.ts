@@ -62,7 +62,7 @@ const MUTS: M[] = [
   { id: "fixture-input-tokens-any-number", file: "src/adapters/llm/fixture-store.ts", find: "inputTokens: z.number().int().min(0)", replace: "inputTokens: z.number()" },
   { id: "fixture-output-tokens-any-number", file: "src/adapters/llm/fixture-store.ts", find: "outputTokens: z.number().int().min(0)", replace: "outputTokens: z.number()" },
   // Dedupe reads the findings in task order. (A repeated task id cannot reach it: plan() plans each id once.)
-  { id: "dedupe-completion-order", file: "src/domain/orchestrator.ts", find: "dedupeWithinConcern([...new Set(tasks.map((t) => t.id))].flatMap((id) => findingsByNode.get(id) ?? []))", replace: "dedupeWithinConcern([...findingsByNode.values()].flat())" },
+  { id: "dedupe-completion-order", file: "src/domain/orchestrator.ts", find: "dedupeWithinConcern(tasks.flatMap((t) => findingsByNode.get(t.id) ?? []))", replace: "dedupeWithinConcern([...findingsByNode.values()].flat())" },
   // The usage checks come first in both CLIs.
   { id: "cli-empty-diff-before-provider", file: "src/cli/review.ts", find: "    mode = resolveMode(env);", replace: "    if (readFileSync(file, \"utf8\").trim() === \"\") return 1;\n    mode = resolveMode(env);" },
   { id: "eval-dataset-before-provider", file: "src/cli/eval.ts", find: "  let mode: ReturnType<typeof resolveMode>;", replace: "  loadCases(env[\"DATASET_DIR\"] ?? DATASET_DIR);\n  let mode: ReturnType<typeof resolveMode>;" },
@@ -165,6 +165,9 @@ const MUTS: M[] = [
   { id: "report-heading-em-dash", file: "src/render/report-markdown.ts", find: "# Code review · run", replace: "# Code review \u{2014} run" },
   { id: "trace-placeholder-em-dash", file: "src/render/trace-summary.ts", find: 'const model = r.model ?? "-";', replace: 'const model = r.model ?? "\u{2014}";' },
   { id: "scheduler-em-dash", file: "src/domain/dag/scheduler.ts", find: "cycle or deadlock: pending", replace: "cycle or deadlock \u{2014} pending" },
+  // The planner's trace counts the hunks it was shown, and a plan item refused twice is one coverage gap.
+  { id: "planner-trace-counts-parsed-hunks", file: "src/domain/orchestrator.ts", find: "inputSummary: `${reviewable.shown.length} hunk(s)`,", replace: "inputSummary: `${diffSummary.hunks} hunk(s)`," },
+  { id: "planner-refused-listed-twice", file: "src/domain/agents/planner.ts", find: "    if (refused.some((r) => r.file === item.file && r.hunkIndex === item.hunkIndex)) continue; // refused once, listed once\n", replace: "" },
 ];
 
 const root = join(import.meta.dir, "..");

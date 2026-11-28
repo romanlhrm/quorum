@@ -367,7 +367,7 @@ describe("runReview: dedupe reads the findings in task order, not in reviewer co
 });
 
 describe("runReview: dedupe reads each task id's findings once", () => {
-  test("a plan item that repeats a concern (two tasks, one id): the merged rationale reaches the verifier once", async () => {
+  test("a plan item that repeats a concern is planned as one task, and the merged rationale reaches the verifier once", async () => {
     const verifierUsers: string[] = [];
     const provider: LLMProvider = {
       async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {

@@ -200,6 +200,24 @@ describe("coverage: whole or gap, and gaps reach the report (I4, I6)", () => {
   });
 });
 
+describe("coverage: the planner's trace and the refused plan items (C1-M2, C1-M3)", () => {
+  test("on a typechange the planner trace record counts the 2 hunks the planner was shown, not the 3 parsed", async () => {
+    const { report, trace, shown } = await run(fixture("typechange.diff"));
+    expect(report.diffSummary.hunks).toBe(3);
+    expect(shown).toHaveLength(2);
+    expect(trace.filter((r) => r.type === "planner").map((r) => r.inputSummary)).toEqual(["2 hunk(s)"]);
+  });
+
+  test("a plan item refused twice is listed once in Coverage gaps, and another hunk of that file still has its own line", async () => {
+    const unknown = { file: "d.ts", hunkIndex: 7, concerns: ["security"], reason: "x" };
+    const items = [unknown, { file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }, unknown, { ...unknown, hunkIndex: 8 }];
+    const { report, md } = await run(simple, { items });
+    expect(report.failedNodes.filter((n) => n.type === "plan-item").map((n) => n.nodeId)).toEqual(["plan:d.ts#7", "plan:d.ts#8"]);
+    expect(md).toContain("## Coverage gaps (2)");
+    expect(md.split("\n").filter((l) => l.startsWith("- plan-item on d.ts · plan item refused: no hunk 7 in d.ts"))).toHaveLength(1);
+  });
+});
+
 describe("coverage: nothing reviewed is failed (I7)", () => {
   test("a hunkless diff through runReview is failed, makes no planner call and does not say the planner selected nothing", async () => {
     const { report, trace, seen, md } = await run(L("diff --git a/a.ts b/b.ts", "similarity index 100%", "rename from a.ts", "rename to b.ts"));

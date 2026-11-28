@@ -140,7 +140,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       meta: planMeta,
       status: plannerOk ? "success" : "failed",
       error: plannerOk ? null : (failedNodes.at(-1)?.reason ?? null),
-      inputSummary: `${diffSummary.hunks} hunk(s)`,
+      inputSummary: `${reviewable.shown.length} hunk(s)`,
       outputSummary: plannerOk ? `${tasks.length} task(s)` : "planning failed",
       start: planStart,
       end: clock.now(),
@@ -193,7 +193,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   if (fatal) throw fatal;
 
   // Task order, not completion order: the survivor and its merged rationale go into the verifier prompt, a hash input.
-  const deduped = dedupeWithinConcern([...new Set(tasks.map((t) => t.id))].flatMap((id) => findingsByNode.get(id) ?? []));
+  const deduped = dedupeWithinConcern(tasks.flatMap((t) => findingsByNode.get(t.id) ?? []));
 
   // 3. VERIFY (parallel) ----------------------------------------------------
   interface VerifierNode extends DagNode {
