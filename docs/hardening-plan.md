@@ -1,6 +1,6 @@
 # Hardening plan
 
-**Status:** done on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B4; see section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
+**Status:** in progress on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B6 have landed; a clean sweep and a break-it stage remain before the merge decision. See section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
 
 **Goal:** make every claim in the README true of the committed code and data, and make the test suite fail when one stops being true.
 
@@ -454,7 +454,7 @@ A and B go together: any prompt or schema change orphans the fixtures, so do bot
 
 ## 13. Resume state
 
-Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B4 have landed. `hardening` merges to `main` only as a whole, on the controller's decision.
+Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B6 have landed. The re-reviews of B1 to B4 have run; the re-review of B5 and of B6 are still to come. A clean sweep by a fresh reader and a break-it stage follow before the merge decision. `hardening` merges to `main` only as a whole, on the controller's decision.
 
 | Part | State | Commits |
 |---|---|---|
@@ -462,8 +462,10 @@ Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B4 have landed. `
 | Review A | two whole-branch reviews of `2fae3cd`: the pipeline, fixtures, run status and exit codes (A1), and the keep rule, votes, issue identity, eval, report text and README (A2). Every Critical and Important finding was replayed, confirmed and ruled | none |
 | B1, the coverage seam | done: one enumeration of reviewable hunks, repeated paths and refused hunks listed as coverage gaps, a diff with nothing to review is `failed` | `f2c064d` to `9708593` |
 | B2, replay, CLI and exit codes | done: a fixture must hash to its own file name, exit 4 and the trace warning, the eval exits 1 on a case that is not `success` | `47496de` to `001568f` |
-| B3, votes, same issue, report text | done: a refuted finding does not vote, the same issue needs equal titles, ignoring only case and whitespace (B5), a group needs every member, untrusted text cannot reshape the report, the program prints no em dash | `133766d` to `e62af8e` |
-| B4, README, comments and pins | done: the README demo and eval blocks are compared with the program's output, README claims are corrected or pinned, the mutation script counts a kill only when a test fails | `f494c44` to `b477248`, then this plan edit |
+| B3, votes, same issue, report text | done: a refuted finding does not vote, the same issue needs equal titles, ignoring only case and whitespace (B5), a group needs every member, untrusted text cannot open a block, a heading, a tag, a link or a fence, or print a control character, the program prints no em dash | `133766d` to `e62af8e` |
+| B4, README, comments and pins | done: the README demo and eval blocks are compared with the program's output, README claims are corrected or pinned, the mutation script counts a kill only when a test fails | `f494c44` to `507ac2a` |
+| B5, same issue and report text | done: the same-issue rule is equal titles with a letter or digit, ignoring only case and whitespace; escaping of failure reasons and model names, a finite recorded latency, an error label with no control character | `461860f` to `cb4774b` |
+| B6, README truth and pins | done: README sentences about exit codes, filesystem IO, the eval metrics, the re-record steps and binary sections corrected against the code, the demo pin asserts each kept finding, the mutation script counts a timeout as an error and checks the repository top level, and a row pins the eval's match tolerance | `c10b2e6` to `254c8dd`, then this plan edit |
 
 Deferred, with an owner and a slot. The owner is the controller. The slot is the recording plan for decisions A, B and C (section 11), written when this branch merges; each item is a named task there.
 
@@ -477,4 +479,4 @@ Not changed on this branch, and listed in the final report: dead code that preda
 
 This plan was reviewed twice by an independent reader. The first review's findings are folded in above: the CLI provider seam (decision 13), the wider `failed` rule and refused plan items (decisions 3 and 6), the reversal of title-gated votes (decision 8), the fixed row accounting for the mutation table, and the README region check (decision 11). The second review's findings are folded in too: the eval verdict count (7), the order-independent duplicate rule, the demo pin test, the strict fixture schema, the exit-code carve-out, and the row retargets.
 
-Next step: the controller's merge decision, then the recording plan.
+Next step: the re-review of B5 and B6, then a clean sweep by a fresh reader and the break-it stage; the controller's merge decision comes after them, then the recording plan.
