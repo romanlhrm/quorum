@@ -405,6 +405,9 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["git log -p --format=%B whose older commit's subject is a column-0 hunk header: the message lines after it are reviewed as a hunk of b.ts", git("git-log-p-message-hunk-header-first-line"), "partial", [outside(1, 1)], ["q.ts#0", "b.ts#0", "b.ts#1", "a.ts#0"]],
     // Round B12, I-N2 (README Limitations, outside the contract): with --output-indicator-new=' ' the added lines read as context.
     ["git diff --output-indicator-new=' ': the added lines are read as context and no gap is listed", git("git-diff-output-indicator-new-space"), "success", [], ["e0.js#0", "other.ts#0"]],
+    // Round B13, B12-L2: a line shaped like the binary patch body is read as one only after GIT binary patch, and only until a line that is not of the body.
+    ["a one-word message line after a rename-only section, with no GIT binary patch before it, is listed (B12-L2)", L("diff --git a/o.ts b/n.ts", "similarity index 100%", "rename from o.ts", "rename to n.ts", "Refactor") + sec("two.ts"), "partial", [outside(1, 5)], ["two.ts#0"]],
+    ["a one-word message line after a line that ends a binary patch body is listed with it (B12-L2)", sec("one.ts") + L("diff --git a/img.png b/img.png", "index 1111111..2222222 100644", "GIT binary patch", "literal 19", "acmeAS@N?(olHy`uVBq!ia0y~$Vg>*sQUc@v", "", "a message line", "Refactor"), "partial", [outside(2, 13), binaryFile(2)], ["one.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {

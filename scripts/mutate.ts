@@ -310,6 +310,12 @@ const MUTS: M[] = [
   { id: "parse-hunk-header-tail-any", file: "src/domain/diff/parse-diff.ts", find: "@@([^\\r]*)$/;", replace: "@@([\\s\\S]*)$/;" },
   { id: "cli-not-utf8-some-nul", file: "src/cli/review.ts", find: "diff.unplaced.every((n) => rawLines[n - 1]?.includes(", replace: "diff.unplaced.some((n) => rawLines[n - 1]?.includes(" },
   { id: "cli-not-utf8-no-outside-line", file: "src/cli/review.ts", find: "(diff.unplaced.length > 0 && diff.unplaced.every(", replace: "(diff.unplaced.every(" },
+  // Round B13, B12-L2: the binary patch body's gate, reset and delta line, and the I-N5 and I-N2 pins.
+  { id: "parse-binary-body-ungated", file: "src/domain/diff/parse-diff.ts", find: "else if (binaryBody && (", replace: "else if ((" },
+  { id: "parse-binary-body-no-reset", file: "src/domain/diff/parse-diff.ts", find: "      binaryBody = false;\n", replace: "" },
+  { id: "parse-binary-body-no-delta", file: "src/domain/diff/parse-diff.ts", find: "(?:literal|delta) \\d+", replace: "(?:literal) \\d+" },
+  { id: "parse-backward-hunk-header-listed", file: "src/domain/diff/parse-diff.ts", find: "    unplaced.push(...pending);\n", replace: "    unplaced.push(...pending, ...(hunks.length > 0 && pending.length === 0 && Number(m[1]) <= hunks.at(-1)!.oldStart ? [i + 1] : []));\n" },
+  { id: "parse-context-past-counts-cut", file: "src/domain/diff/parse-diff.ts", find: '    } else if (marker === " ") {', replace: '    } else if (marker === " " && open) {' },
 ];
 
 const root = join(import.meta.dir, "..");
