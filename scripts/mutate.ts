@@ -279,6 +279,19 @@ const MUTS: M[] = [
   { id: "replay-builds-sdk-client", file: "src/adapters/llm/make-provider.ts", find: '    case "replay":\n      return new ReplayProvider(opts.fixturesDir);', replace: '    case "replay":\n      liveCreator();\n      return new ReplayProvider(opts.fixturesDir);' },
   { id: "same-issue-feff-not-space", file: "src/domain/agents/same-issue.ts", find: '.replace(/\\s+/g, " ")', replace: '.replace(/[^\\S\\u{feff}]+/gu, " ")' },
   { id: "src-opens-websocket", file: "src/config.ts", find: "export const DEFAULT_CONCURRENCY", replace: 'export const _ws = () => new WebSocket("ws://x");\nexport const DEFAULT_CONCURRENCY' },
+  // Round B10: text git did not print as a hunk, a binary marker or free text is never read as one.
+  { id: "parse-no-change-hunk-read", file: "src/domain/diff/parse-diff.ts", find: '    if (!hunk.lines.some((l) => l.kind !== "context")) unplaced.push(i + 1);\n', replace: "" },
+  { id: "parse-no-change-ignores-del", file: "src/domain/diff/parse-diff.ts", find: '(l) => l.kind !== "context"', replace: '(l) => l.kind === "add"' },
+  { id: "parse-nul-not-unread", file: "src/domain/diff/parse-diff.ts", find: 'line.includes("\\u0000") || ', replace: "" },
+  { id: "cli-not-utf8-any-shown", file: "src/cli/review.ts", find: "  if (reviewable.shown.length === 0 && reviewable.gaps.every((g) => g.section === 0)) {", replace: "  if (reviewable.gaps.every((g) => g.section === 0)) {" },
+  { id: "cli-not-utf8-any-gap", file: "src/cli/review.ts", find: " && reviewable.gaps.every((g) => g.section === 0)) {", replace: ") {" },
+  { id: "cli-not-utf8-no-gap-only", file: "src/cli/review.ts", find: "reviewable.gaps.every((g) => g.section === 0)", replace: "reviewable.gaps.length === 0" },
+  { id: "parse-binary-prefix-only", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/.test(line)", replace: 'line.startsWith("Binary files")' },
+  { id: "parse-git-header-no-mode", file: "src/domain/diff/parse-diff.ts", find: "(?:old mode|new mode|index|", replace: "(?:index|" },
+  { id: "parse-git-header-no-dissimilarity", file: "src/domain/diff/parse-diff.ts", find: "|similarity index|dissimilarity index|copy from|", replace: "|similarity index|copy from|" },
+  { id: "parse-hunk-like-no-pipe", file: "src/domain/diff/parse-diff.ts", find: "const HUNK_LIKE = /^(?:[\\s>|]|", replace: "const HUNK_LIKE = /^(?:[\\s>]|" },
+  { id: "binary-gap-no-file", file: "src/domain/diff/hunk-lookup.ts", find: "hunkIndex: 0, file: f.newPath ?? f.oldPath, reason: `binary file", replace: "hunkIndex: 0, file: null, reason: `binary file" },
+  { id: "binary-gap-index-1", file: "src/domain/diff/hunk-lookup.ts", find: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 0,", replace: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 1," },
 ];
 
 const root = join(import.meta.dir, "..");
