@@ -366,6 +366,35 @@ describe("runReview: dedupe reads the findings in task order, not in reviewer co
   });
 });
 
+describe("runReview: dedupe reads each task id's findings once", () => {
+  test("a plan item that repeats a concern (two tasks, one id): the merged rationale reaches the verifier once", async () => {
+    const verifierUsers: string[] = [];
+    const provider: LLMProvider = {
+      async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+        let parsed: unknown;
+        if (req.role === "planner") {
+          parsed = { items: [{ file: "app.ts", hunkIndex: 0, concerns: ["security", "security"], reason: "x" }] };
+        } else if (req.role === "reviewer") {
+          parsed = {
+            findings: [
+              { lineStart: 1, lineEnd: 2, severity: "high", title: "A", rationale: "first-rationale", suggestedFix: null, confidence: 0.9 },
+              { lineStart: 2, lineEnd: 2, severity: "high", title: "B", rationale: "second-rationale", suggestedFix: null, confidence: 0.9 },
+            ],
+          };
+        } else {
+          verifierUsers.push(req.user);
+          parsed = { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+        }
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    await runReview(diff, { ...deps(), provider });
+    expect(verifierUsers).toHaveLength(1);
+    expect(verifierUsers[0]!.split("first-rationale")).toHaveLength(2);
+    expect(verifierUsers[0]!.split("second-rationale")).toHaveLength(2);
+  });
+});
+
 describe("runReview: a fatal error in the reviewer phase stops the run before any verifier call", () => {
   test("the security reviewer is fatal while the correctness reviewer returns a finding: rejects, zero verifier calls", async () => {
     const isSecurity = (req: LlmRequest): boolean => req.role === "reviewer" && req.system.includes("specialising in security");
