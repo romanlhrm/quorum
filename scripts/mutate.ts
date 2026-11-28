@@ -298,6 +298,18 @@ const MUTS: M[] = [
   { id: "group-reported-by-distinct-concerns", file: "src/render/report-markdown.ts", find: "reported by ${group.length} reviewers", replace: "reported by ${new Set(group.map((g) => g.concern)).size} reviewers" },
   { id: "parse-cr-push-git-header-only", file: "src/domain/diff/parse-diff.ts", find: "&& pending.at(-1) !== i + 1) pending.push(i + 1);", replace: "&& GIT_HEADER.test(line) && pending.at(-1) !== i + 1) pending.push(i + 1);" },
   { id: "eval-combined-sorted-by-severity", file: "src/eval/run-eval.ts", find: "const combined = [...report.findings, ...report.droppedFindings];", replace: 'const combined = [...report.findings, ...report.droppedFindings].sort((a, b) => (a.severity === "critical" ? 0 : 1) - (b.severity === "critical" ? 0 : 1));' },
+  // Round B12: outside every hunk only text git prints there by default is placed, the binary patch body, two line regexes, the CLI's not-UTF-8 condition.
+  { id: "parse-between-matches-nothing", file: "src/domain/diff/parse-diff.ts", find: "const BETWEEN = /^(?:[ \\t]|commit", replace: "const BETWEEN = /^(?!)(?:[ \\t]|commit" },
+  { id: "parse-between-matches-everything", file: "src/domain/diff/parse-diff.ts", find: "const BETWEEN = /^(?:[ \\t]|", replace: "const BETWEEN = /^(?:|[ \\t]|" },
+  { id: "parse-strict-blank-unread", file: "src/domain/diff/parse-diff.ts", find: '  return line.trim() !== "" && !BETWEEN.test(line);', replace: "  return !BETWEEN.test(line);" },
+  { id: "parse-binary-body-unread", file: "src/domain/diff/parse-diff.ts", find: 'else if (binaryBody && (line.trim() === "" || BINARY_BODY.test(line))) binaryBody = true;', replace: "else if (false) binaryBody = true;" },
+  { id: "parse-binary-body-no-literal", file: "src/domain/diff/parse-diff.ts", find: "/^(?:(?:literal|delta) \\d+|", replace: "/^(?:" },
+  { id: "parse-binary-marker-no-s-flag", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/s.test(line)", replace: "/^Binary files .* and .* differ$/.test(line)" },
+  { id: "parse-binary-marker-unanchored", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/s.test(line)", replace: "/differ$/.test(line)" },
+  { id: "parse-hunk-header-tail-dot", file: "src/domain/diff/parse-diff.ts", find: "@@([^\\r]*)$/;", replace: "@@(.*)$/;" },
+  { id: "parse-hunk-header-tail-any", file: "src/domain/diff/parse-diff.ts", find: "@@([^\\r]*)$/;", replace: "@@([\\s\\S]*)$/;" },
+  { id: "cli-not-utf8-some-nul", file: "src/cli/review.ts", find: "diff.unplaced.every((n) => rawLines[n - 1]?.includes(", replace: "diff.unplaced.some((n) => rawLines[n - 1]?.includes(" },
+  { id: "cli-not-utf8-no-outside-line", file: "src/cli/review.ts", find: "(diff.unplaced.length > 0 && diff.unplaced.every(", replace: "(diff.unplaced.every(" },
 ];
 
 const root = join(import.meta.dir, "..");
