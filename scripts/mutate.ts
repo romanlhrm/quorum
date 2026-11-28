@@ -112,7 +112,7 @@ const MUTS: M[] = [
   // One enumeration of reviewable hunks: what is refused, which section owns a path, and who reads it.
   { id: "enum-allows-no-path", file: "src/domain/diff/hunk-lookup.ts", find: '  if (file === null) return "no path (both sides /dev/null)";\n', replace: "" },
   { id: "enum-allows-repeated-path", file: "src/domain/diff/hunk-lookup.ts", find: "  if (repeated) return `repeats path ${file} of an earlier section`;\n", replace: "" },
-  { id: "enum-hunkless-claims-path", file: "src/domain/diff/hunk-lookup.ts", find: "    if (f.hunks.length === 0) return; // nothing to review, and no claim on the path\n", replace: "" },
+  { id: "enum-hunkless-claims-path", file: "src/domain/diff/hunk-lookup.ts", find: "      return; // nothing to review, and no claim on the path\n", replace: "" },
   { id: "enum-path-oldpath-first", file: "src/domain/diff/hunk-lookup.ts", find: "const file = f.newPath ?? f.oldPath;", replace: "const file = f.oldPath ?? f.newPath;" },
   { id: "lookup-reads-sections", file: "src/domain/diff/hunk-lookup.ts", find: "  return reviewableHunks(diff).shown.find((h) => h.file === path && h.hunkIndex === hunkIndex)?.hunk;", replace: "  return diff.files.find((f) => (f.newPath ?? f.oldPath) === path)?.hunks[hunkIndex];" },
   { id: "planner-empty-guard-removed", file: "src/domain/agents/planner.ts", find: "  if (hunks.length === 0) return { tasks: [], refused: [] };\n", replace: "" },
