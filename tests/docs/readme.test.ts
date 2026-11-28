@@ -127,7 +127,7 @@ describe("README demo block", () => {
     expect(body.length).toBe(rendered.length);
     body.forEach((line, i) => {
       const r = rendered[i]!;
-      const exact = EXACT_LINES.some((p) => line.startsWith(p)) || line === "";
+      const exact = EXACT_LINES.some((p) => r.startsWith(p)) || r === "";
       // Only a line that is not exact may be cut, and only by a trailing " ...".
       const ok = exact ? line === r : line === r || (line.endsWith(" ...") && r.startsWith(line.slice(0, -4)) && line.length > 4);
       expect({ i, line, ok }).toEqual({ i, line, ok: true });
@@ -220,6 +220,24 @@ describe("README claims about the committed data", () => {
     expect([of("aggregator")[0]!.model, of("aggregator")[0]!.tokens]).toEqual([null, null]);
   });
 
+  test("the data sentences about the demo diff and the eval dataset hold (Example, Reading the scoreboard)", () => {
+    const added = (path: string) => readFileSync(path, "utf8").split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
+    const demo = added("examples/demo.diff");
+    expect(demo.some((l) => l.includes(`"SELECT * FROM users WHERE id = '" + id`))).toBe(true);
+    expect(demo.some((l) => l.includes("user.profile.email"))).toBe(true);
+    const types = loadCases("eval/dataset").flatMap((c) => (c.truth.kind === "defect" ? c.truth.defects.map((d) => [c.name, d.type]) : []));
+    expect(types).toEqual([["n-plus-one", "n-plus-one"], ["null-deref", "null-deref"], ["sql-injection", "sql-injection"]]);
+    const constTable = added("eval/dataset/const-table-sql.diff");
+    expect(constTable.some((l) => l.includes(`const table = "users"`))).toBe(true);
+    expect(constTable.some((l) => l.includes(`db.raw("SELECT * FROM " + table)`))).toBe(true);
+    const coerced = added("eval/dataset/coerced-id-sql.diff");
+    expect(coerced.some((l) => l.includes("Number(id)"))).toBe(true);
+    expect(coerced.some((l) => l.includes(`db.raw("SELECT * FROM users WHERE id = " + safeId)`))).toBe(true);
+    const text = readmeText();
+    expect(text).toContain("The demo diff adds a SQL-injection-prone query and a possible null dereference.");
+    expect(text).toContain("(an SQL injection, a null dereference, an N+1 query) and clean look-alikes: a constant table name and a `Number()`-coerced id, both concatenated into SQL but not injectable.");
+  });
+
   test("the README names the Bun version package.json requires", () => {
     const engines = (JSON.parse(readFileSync("package.json", "utf8")) as { engines: { bun: string } }).engines.bun;
     expect(engines).toBe(">=1.4.0");
@@ -230,7 +248,7 @@ describe("README claims about the committed data", () => {
     const ci = readFileSync(".github/workflows/ci.yml", "utf8");
     expect(ci).not.toMatch(/\$\{\{\s*secrets\./);
     expect(ci).not.toMatch(/^\s*ANTHROPIC_API_KEY\s*:/m);
-    for (const file of ["replay-provider", "fixture-store", "resolve", "request-hash"]) {
+    for (const file of ["replay-provider", "fixture-store", "resolve", "request-hash", "tier-config"]) {
       const text = readFileSync(`src/adapters/llm/${file}.ts`, "utf8");
       expect({ file, network: /@anthropic-ai\/sdk|anthropic-provider|\bfetch\s*\(|node:https?|node:net/.test(text) }).toEqual({ file, network: false });
     }

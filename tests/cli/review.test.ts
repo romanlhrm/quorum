@@ -541,3 +541,36 @@ describe("CLI: a partial run exits 0", () => {
     }
   });
 });
+
+describe("CLI: the eval's match tolerance", () => {
+  // One defect planted on line 2 of a nine-line hunk; the scripted reviewer reports a finding `offBy` lines away.
+  const runWithFindingOffBy = async (offBy: number): Promise<string> => {
+    const ds = join(dir, "ds");
+    mkdirSync(ds);
+    const body = Array.from({ length: 9 }, (_, i) => `+const line${i + 1} = ${i};`);
+    writeFileSync(join(ds, "off.diff"), ["diff --git a/off.ts b/off.ts", "--- a/off.ts", "+++ b/off.ts", "@@ -0,0 +1,9 @@", ...body, ""].join("\n"));
+    writeFileSync(join(ds, "off.truth.json"), JSON.stringify({ kind: "defect", defects: [{ defectId: "d1", file: "off.ts", lineStart: 2, lineEnd: 2, type: "null-deref", concern: "correctness", severity: "high", note: "n" }] }));
+    const provider: LLMProvider = {
+      async complete(req, schema) {
+        const line = 2 + offBy;
+        const parsed =
+          req.role === "planner"
+            ? { items: [{ file: "off.ts", hunkIndex: 0, concerns: ["correctness"], reason: "x" }] }
+            : req.role === "reviewer"
+              ? { findings: [{ lineStart: line, lineEnd: line, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }
+              : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    expect(await evalMain([], { DATASET_DIR: ds }, { provider })).toBe(0);
+    return out.split("\n").find((l) => l.startsWith("| + keep rule (full pipeline) |"))!;
+  };
+
+  test("a finding three lines off the planted defect is a true positive", async () => {
+    expect(await runWithFindingOffBy(3)).toBe("| + keep rule (full pipeline) | 100% | 100% | 0% | 1 | 0 | 0 | 0 |");
+  });
+
+  test("a finding four lines off the planted defect is a false positive and the defect is missed", async () => {
+    expect(await runWithFindingOffBy(4)).toBe("| + keep rule (full pipeline) | 0% | 0% | 100% | 0 | 1 | 0 | 1 |");
+  });
+});

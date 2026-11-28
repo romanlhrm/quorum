@@ -276,6 +276,11 @@ describe("runReview: the committed demo", () => {
     expect(report.coverage.reviewedTasks).toBe(report.coverage.plannedTasks);
     expect(report.failedNodes).toEqual([]);
     expect(report.droppedFindings).toEqual([]);
+    expect(report.findings.map((f) => [f.file, f.lineStart, f.lineEnd, f.concern, f.title, f.reviewerVotes, f.keptBy])).toEqual([
+      ["src/users.ts", 11, 11, "security", "SQL Injection via string concatenation", 2, ["verifier", "votes>=2", "high-severity"]],
+      ["src/users.ts", 11, 11, "correctness", "SQL injection via string concatenation", 2, ["verifier", "votes>=2", "high-severity"]],
+      ["src/users.ts", 15, 16, "correctness", "Null/undefined dereference when cache miss returns null or undefined", 1, ["verifier", "high-severity"]],
+    ]);
   });
 });
 
