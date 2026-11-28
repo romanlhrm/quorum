@@ -50,7 +50,7 @@ describe("review: coverage", () => {
     const { provider, calls } = never();
     expect(await reviewMain([path], {}, { provider })).toBe(1);
     expect(calls()).toBe(0);
-    expect(err).not.toContain("no reviewable files");
+    expect(err).not.toContain("no reviewable hunk found");
     expect(out).toContain("**Status:** failed");
     expect(out).toContain("binary section (section 1, hunk 0): not reviewed");
     expect(out).toContain("no reviewable hunk in the diff; the planner was not called");

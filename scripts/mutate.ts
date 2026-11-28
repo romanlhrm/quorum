@@ -50,7 +50,7 @@ const MUTS: M[] = [
   { id: "planner-keeps-unknown-hunks", file: "src/domain/agents/planner.ts", find: "    if (!known.has(`${item.file}#${item.hunkIndex}`)) {\n      refused.push({ file: item.file, hunkIndex: item.hunkIndex });\n      continue;\n    }\n", replace: "" },
   { id: "planner-reviews-binary", file: "src/domain/diff/hunk-lookup.ts", find: '  if (f.binary) return "binary section";\n', replace: "" },
   { id: "cli-exit-always-zero", file: "src/cli/review.ts", find: 'return report.runStatus === "failed" ? 1 : 0;', replace: "return 0;" },
-  { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable files in diff (empty or binary-only)\\n");\n    return 1;', replace: "    return 0;" },
+  { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable hunk found in the input\\n");\n    return 1;', replace: "    return 0;" },
   { id: "same-issue-ignores-location", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
   { id: "same-issue-ignores-title", file: "src/domain/agents/same-issue.ts", find: "return ta === tb && /[\\p{L}\\p{N}]/u.test(ta);", replace: "return true;" },
   { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const unverified = group.filter((g) => g.verdict.unverified).length;", replace: "const unverified = 0;" },
@@ -107,7 +107,7 @@ const MUTS: M[] = [
   { id: "parse-cut-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "    if (cut) unplaced.push(next + 1);\n", replace: "" },
   { id: "parse-cut-needs-both-counts", file: "src/domain/diff/parse-diff.ts", find: "cut = oldCursor - oldStart < oldLines || newCursor - newStart < newLines;", replace: "cut = oldCursor - oldStart < oldLines && newCursor - newStart < newLines;" },
   { id: "parse-trailing-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "  const outside = pending.filter((n) => unreadShape(lines[n - 1]!));", replace: "  const outside: number[] = [];" },
-  { id: "enum-reviews-unread-section", file: "src/domain/diff/hunk-lookup.ts", find: "  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) the parser could not read, first at input line ${f.unplaced[0]}`;\n", replace: "" },
+  { id: "enum-reviews-unread-section", file: "src/domain/diff/hunk-lookup.ts", find: "  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) not in the form git prints, first at input line ${f.unplaced[0]}`;\n", replace: "" },
   { id: "enum-outside-not-listed", file: "src/domain/diff/hunk-lookup.ts", find: "  if (out.length > 0) gaps.push(", replace: "  if (out.length < 0) gaps.push(" },
   // Round B8: a lone-CR section, a file that is not UTF-8 text, a binary section with no hunk, a range cut to its hunk.
   { id: "parse-lone-cr-unrecorded", file: "src/domain/diff/parse-diff.ts", find: '    if (lines[i]!.includes("\\r")) loneCr.push(i + 1);\n', replace: "" },

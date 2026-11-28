@@ -142,7 +142,7 @@ Run status after this plan:
 | `failed` | the planner failed, or there was at least one task, refused plan item or diff gap and no reviewer node's `review()` call returned | 1 |
 | (no report) | `FatalProviderError`: a replay miss or an unreadable fixture | 3 |
 
-On a diff with no coverage gap, a planner that returns no items is `success` with zero tasks; the report says the planner selected nothing for review. This is the one case where nothing was reviewed and the run is not `failed` (decisions 3 and 15). A diff with no reviewable hunks never reaches the planner and exits 1, and its message does not say the planner selected nothing: with no hunk at all the CLI prints "no reviewable files"; when every hunk was refused it prints a failed report that lists them. Through `runReview` and the eval such a diff is a `failed` run with no planner call.
+On a diff with no coverage gap, a planner that returns no items is `success` with zero tasks; the report says the planner selected nothing for review. This is the one case where nothing was reviewed and the run is not `failed` (decisions 3 and 15). A diff with no reviewable hunks never reaches the planner and exits 1, and its message does not say the planner selected nothing: with no hunk at all the CLI prints "no reviewable hunk found in the input"; when every hunk was refused it prints a failed report that lists them. Through `runReview` and the eval such a diff is a `failed` run with no planner call.
 
 ## 4. Interfaces
 

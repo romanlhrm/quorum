@@ -61,7 +61,7 @@ async function run(
   }
   // Nothing at all to review. A diff whose hunks are all refused goes on, so its report lists them.
   if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {
-    process.stderr.write("no reviewable files in diff (empty or binary-only)\n");
+    process.stderr.write("no reviewable hunk found in the input\n");
     return 1;
   }
 

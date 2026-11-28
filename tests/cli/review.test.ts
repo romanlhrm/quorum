@@ -185,7 +185,7 @@ describe("CLI exit codes", () => {
 
   test("review main() returns 1 for an empty diff", async () => {
     expect(await reviewMain([writeDiff("empty.diff", [""])], {})).toBe(1);
-    expect(err).toContain("no reviewable files");
+    expect(err).toContain("no reviewable hunk found in the input");
   });
 
   test("review main() returns 1 for a binary-only diff, which never reaches the planner", async () => {
@@ -211,7 +211,7 @@ describe("CLI exit codes", () => {
       "",
     ]);
     expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
-    expect(err).toContain("no reviewable files");
+    expect(err).toContain("no reviewable hunk found in the input");
     expect(`${out}${err}`.toLowerCase()).not.toContain("selected nothing");
     expect(out).toBe("");
   });
@@ -267,7 +267,7 @@ describe("CLI: the usage checks come first (exit 2)", () => {
     writeFileSync(path, "");
     expect(await reviewMain([path], { PROVIDER: "bogus" })).toBe(2);
     expect(err).toContain("bogus");
-    expect(err).not.toContain("no reviewable files");
+    expect(err).not.toContain("no reviewable hunk found");
   });
 
   test("eval main() returns 2 for an unknown PROVIDER before it reads the dataset", async () => {
@@ -732,7 +732,7 @@ describe("CLI: a diff file that is not UTF-8 text is named as such (round B8, op
       const path = join(dir, "u8.diff");
       writeFileSync(path, text);
       expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
-      expect(err).toBe("no reviewable files in diff (empty or binary-only)\n");
+      expect(err).toBe("no reviewable hunk found in the input\n");
     }
   });
 });

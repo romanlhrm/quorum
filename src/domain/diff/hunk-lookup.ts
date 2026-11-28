@@ -20,7 +20,7 @@ export interface DiffGap {
 
 // A hunk whose body does not match its header counts (Hunk.matchesHeader) is still reviewed as parsed here.
 function refusal(f: DiffFile, file: string | null, repeated: boolean): string | null {
-  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) the parser could not read, first at input line ${f.unplaced[0]}`;
+  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) not in the form git prints, first at input line ${f.unplaced[0]}`;
   if (file === null) return "no path (both sides /dev/null)";
   if (repeated) return `repeats path ${file} of an earlier section`;
   if (f.binary) return "binary section";
@@ -33,10 +33,10 @@ function refusal(f: DiffFile, file: string | null, repeated: boolean): string | 
  * hunks; a later section on that path is refused, because every reader downstream (dedupe, votes,
  * the report's `file:line`) locates a finding by file and line, which cannot tell two versions of
  * one file apart. So `(file, hunkIndex)` is unique and `hunkIndex` is the index in its section.
- * Every other hunk comes back as a gap: a section with a line the parser could not read, no path,
+ * Every other hunk comes back as a gap: a section with a line not in the form git prints, no path,
  * a repeated path, or binary. A binary section with no hunk is one gap, index 0.
- * Lines outside every hunk that look like a hunk header but were not read as one, or that hold lone-CR text with a
- * piece that starts with `diff --git` or looks like a hunk header, are one gap, section 0,
+ * Lines outside every hunk that look like a hunk header but were not read as one, that hold U+0000, or that hold
+ * lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, are one gap, section 0,
  * and `diff --git` lines that hold a lone carriage return are one more, section 0 at the next index.
  */
 export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {
@@ -44,7 +44,7 @@ export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: Di
   const gaps: DiffGap[] = [];
   const claimed = new Set<string>();
   const out = diff.unplaced;
-  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) look like a diff or hunk header but were not read as one, first at input line ${out[0]}: not reviewed` });
+  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) outside every hunk hold text that was not read (a diff or hunk header in another form, or text that is not UTF-8), first at input line ${out[0]}: not reviewed` });
   const cr = diff.loneCr;
   if (cr.length > 0) gaps.push({ section: 0, hunkIndex: gaps.length, file: null, reason: `${cr.length} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${cr[0]}: not reviewed` });
   diff.files.forEach((f, s) => {
