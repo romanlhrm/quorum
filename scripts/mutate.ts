@@ -317,7 +317,7 @@ const MUTS: M[] = [
   { id: "parse-backward-hunk-header-listed", file: "src/domain/diff/parse-diff.ts", find: "    unplaced.push(...pending);\n", replace: "    unplaced.push(...pending, ...(hunks.length > 0 && pending.length === 0 && Number(m[1]) <= hunks.at(-1)!.oldStart ? [i + 1] : []));\n" },
   { id: "parse-context-past-counts-cut", file: "src/domain/diff/parse-diff.ts", find: '    } else if (marker === " ") {', replace: '    } else if (marker === " " && open) {' },
   // Round B13, N-2: a | or a \ in a case name is escaped in its per-case row.
-  { id: "eval-table-case-name-cell-raw", file: "src/render/eval-table.ts", find: '.replace(/[\\\\|]/g, "\\\\$&")', replace: "" },
+  { id: "eval-table-case-name-cell-raw", file: "src/render/eval-table.ts", find: '.replace(/[!-,\\/:-@[-`{-~]/g, "\\\\$&")', replace: "" },
   // Round B13, O-1: the baseline file holds no raw control of the report's class.
   { id: "eval-baseline-controls-raw", file: "src/cli/eval.ts", find: "writeFileSync(path, `${baselineJson(result)}", replace: "writeFileSync(path, `${JSON.stringify(result, null, 2)}" },
   // Round B13, N-1: the verifier row and the sweep rows list kept findings first, then dropped ones, not one severity-sorted list.
@@ -330,6 +330,8 @@ const MUTS: M[] = [
   { id: "reviewer-backstop-ignores-record", file: "src/domain/orchestrator.ts", find: 'n.status !== "success" && !failedNodes.some((f) => f.nodeId === n.id && f.type === "reviewer")', replace: 'n.status !== "success"' },
   { id: "verifier-backstop-no-verdict", file: "src/domain/orchestrator.ts", find: 'verdictByFinding.set(n.finding.id, { findingId: n.finding.id, outcome: "upheld", verifierConfidence: 0, reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: true });', replace: "" },
   { id: "verifier-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });', replace: "" },
+  // Round B14, C13-I-2 + M-2: the case cell escapes every ASCII punctuation character but - and ., not only | and \.
+  { id: "eval-table-case-name-cell-pipe-only", file: "src/render/eval-table.ts", find: "/[!-,\\/:-@[-`{-~]/g", replace: "/[\\\\|]/g" },
 ];
 
 const root = join(import.meta.dir, "..");

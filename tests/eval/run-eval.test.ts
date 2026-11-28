@@ -217,10 +217,33 @@ describe("runEval", () => {
         { name: "g|h", kept: 1, total: 1, runStatus: "success" },
         { name: "a | 1 / 1 | success", kept: 0, total: 1, runStatus: "partial" },
         { name: "k\\|l", kept: 1, total: 1, runStatus: "success" },
+        // C13-I-2, M-2: raw HTML tags, a link, an image, emphasis, character references, a code span holding a pipe; `-` and `.` stay.
+        { name: "x<td>1 / 1<td>success<tr><td>y", kept: 0, total: 1, runStatus: "partial" },
+        { name: "[x](y)", kept: 1, total: 1, runStatus: "success" },
+        { name: "![i](http://h/p.png)", kept: 1, total: 1, runStatus: "success" },
+        { name: "**s**", kept: 1, total: 1, runStatus: "success" },
+        { name: "_e_", kept: 1, total: 1, runStatus: "success" },
+        { name: "&#124;", kept: 1, total: 1, runStatus: "success" },
+        { name: "&#x202e;", kept: 1, total: 1, runStatus: "success" },
+        { name: "`c|d`", kept: 1, total: 1, runStatus: "success" },
+        { name: "v1.2_final-case", kept: 1, total: 1, runStatus: "success" },
       ],
     });
     const rows = table.slice(table.indexOf("| case | kept / found | run |")).split("\n").slice(2, -1);
-    expect(rows).toEqual(["| g\\|h | 1 / 1 | success |", "| a \\| 1 / 1 \\| success | 0 / 1 | partial |", "| k\\\\\\|l | 1 / 1 | success |"]);
+    expect(rows).toEqual([
+      "| g\\|h | 1 / 1 | success |",
+      "| a \\| 1 \\/ 1 \\| success | 0 / 1 | partial |",
+      "| k\\\\\\|l | 1 / 1 | success |",
+      "| x\\<td\\>1 \\/ 1\\<td\\>success\\<tr\\>\\<td\\>y | 0 / 1 | partial |",
+      "| \\[x\\]\\(y\\) | 1 / 1 | success |",
+      "| \\!\\[i\\]\\(http\\:\\/\\/h\\/p.png\\) | 1 / 1 | success |",
+      "| \\*\\*s\\*\\* | 1 / 1 | success |",
+      "| \\_e\\_ | 1 / 1 | success |",
+      "| \\&\\#124\\; | 1 / 1 | success |",
+      "| \\&\\#x202e\\; | 1 / 1 | success |",
+      "| \\`c\\|d\\` | 1 / 1 | success |",
+      "| v1.2\\_final-case | 1 / 1 | success |",
+    ]);
   });
 });
 
