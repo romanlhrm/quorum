@@ -45,7 +45,7 @@ export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: Di
   const gaps: DiffGap[] = [];
   const claimed = new Set<string>();
   const out = diff.unplaced;
-  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) outside every hunk are not text git prints there by default, first at input line ${out[0]}: not reviewed` });
+  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) outside every hunk were not read (not text git prints there by default, or text shaped like a diff or hunk header), first at input line ${out[0]}: not reviewed` });
   const cr = diff.loneCr;
   if (cr.length > 0) gaps.push({ section: 0, hunkIndex: gaps.length, file: null, reason: `${cr.length} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${cr[0]}: not reviewed` });
   diff.files.forEach((f, s) => {
