@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { z } from "zod";
+import { reviewableHunks } from "../../src/domain/diff/hunk-lookup.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import { runReview } from "../../src/domain/orchestrator.ts";
 import type { LLMProvider, LlmRequest, LlmResult } from "../../src/domain/ports/llm-provider.ts";
@@ -298,5 +299,13 @@ describe("coverage: the deferred half of I5", () => {
     expect(seen.reviewer).toHaveLength(1);
     expect(seen.reviewer.some((u) => u.includes("eval(c)"))).toBe(false);
     expect({ gaps: diffGaps(report), status: report.runStatus }).toEqual({ gaps: [], status: "success" });
+  });
+});
+
+describe("coverage: a binary section that comes first on a path (README, Limitations)", () => {
+  test("neither it nor the text section on the same path is reviewed, and both hunks are listed", () => {
+    const { shown, gaps } = reviewableHunks(parseDiff(binarySameAsText));
+    expect(shown).toEqual([]);
+    expect(gaps.map((g) => g.reason)).toEqual(["binary section (section 1, hunk 0): not reviewed", "repeats path x.ts of an earlier section (section 2, hunk 0): not reviewed"]);
   });
 });

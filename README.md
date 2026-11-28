@@ -40,7 +40,7 @@ In the Markdown report, `<` and `[` outside code spans are printed with a backsl
 
 ### Exit codes
 
-`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when nothing was reviewed (a `failed` run, or a diff with no file to review), 2 on a usage error (no file, an unreadable file, an unknown `PROVIDER`), 3 when a fixture does not match this code (a replay miss), and 4 on an unexpected internal error (one line on stderr, no stack trace).
+`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when the run is `failed` (nothing was reviewed: the planner failed, no reviewer returned, or every plan item or hunk was refused), and when the diff holds no hunk at all (an empty file, or a binary-only or rename-only diff), in which case no report is printed. A planner that selects nothing is a `success` and exits 0 (see Limitations). It exits 2 on a usage error (no file, an unreadable file, an unknown `PROVIDER`), 3 when a fixture does not match this code (a replay miss), and 4 on an unexpected internal error (one line on stderr, no stack trace).
 
 `bun run eval` exits 0 when every case is `success`. It exits 1 when a case is not: the table is still printed, and `--write-baseline` writes nothing. It exits 2 on a usage error (an unknown argument, an unknown `PROVIDER`, an unreadable dataset, a baseline path that cannot be written), and 3 and 4 as above.
 
@@ -87,7 +87,7 @@ The planner chose security and correctness for this hunk. Both reviewers flagged
 
 ## Architecture: ports and adapters
 
-The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK and all filesystem IO live in adapters. An architecture test scans `src/domain/**` and fails if it imports the SDK, a Node IO builtin, or anything from `adapters/`.
+The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK lives in an adapter, and the domain does no filesystem IO: adapters and the two CLI entry points do. An architecture test scans `src/domain/**` and fails if it imports the SDK, a Node IO builtin, or anything from `adapters/`.
 
 ```
 src/
@@ -117,7 +117,7 @@ Full run-level reproducibility holds in replay mode. With a live model, output w
 
 ## The eval
 
-`bun run eval` runs each dataset case through the pipeline once, then computes every metric by re-applying the pure keep-decision. This is its output on the recorded fixtures. The same result is committed as `eval/baseline.json`; `bun test` replays the eval and fails if the result differs from that file, and fails if the block below differs from what the program prints.
+`bun run eval` runs each dataset case through the pipeline once; the threshold sweep then re-applies the pure keep decision to the same verdicts. This is its output on the recorded fixtures. The same result is committed as `eval/baseline.json`; `bun test` replays the eval and fails if the result differs from that file, and fails if the block below differs from what the program prints.
 
 <!-- eval:start -->
 
@@ -179,7 +179,7 @@ bun run eval --write-baseline                       # replays the new fixtures, 
 bun run review examples/demo.diff                   # replays the demo
 ```
 
-Then copy the eval output into the README between the `eval:start` and `eval:end` markers, copy the demo output into the demo block (cut long lines with ` ...`), and run `bun test`. The tests fail until both blocks match what the program prints. The demo pin test in `tests/integration/orchestrator.test.ts` also fails if the new recording changes the demo's findings, votes or dropped findings. Then re-read the prose around both blocks: `tests/docs/readme.test.ts` checks the facts it states about the committed data, but it does not read the wording.
+Then copy the eval output into the README between the `eval:start` and `eval:end` markers, copy the demo output into the demo block (cut long lines with ` ...`), and run `bun test`. The tests fail until both blocks match what the program prints. `tests/docs/readme.test.ts` also states some facts about the recording literally: the recording date, the stored input token count, the finding and verdict counts, the dropped finding, the node counts and the model ids. A re-record changes them, so update those tests and the README sentences they match in the same commit. The demo pin test in `tests/integration/orchestrator.test.ts` fails if the new recording changes any kept finding's file, lines, concern, title, vote count or kept-by reasons, or drops a finding; it does not read the rationale, the suggested fix or the verifier's answer. Then re-read the prose around both blocks: `tests/docs/readme.test.ts` checks the facts it states about the committed data, but it does not read the wording.
 
 ## Model tiering
 
@@ -190,7 +190,7 @@ Tiering is config. The planner and verifier run on the strongest model because t
 - Reviewers see each hunk plus its context lines, not the whole file or repo. Generate the diff with more context (`git diff -U20`) for a wider window. Whole-file and cross-file retrieval are out of scope.
 - One diff in, one report out. One provider (Anthropic). JSONL persistence only.
 - A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file, counting its own. A finding the verifier refuted does not vote for another finding; one the verifier failed on does. Two different defects on the same lines can corroborate each other.
-- A diff with two sections that carry hunks for one path (a type change, or `git log -p` output) has only the first of them reviewed. A later section on that path, a section with no path, and a binary section that carries a hunk are each listed under Coverage gaps, and the run is `partial`, or `failed` when nothing was reviewed.
+- A diff with two sections that carry hunks for one path (a type change, or `git log -p` output) has only the first of them reviewed, and only if it is not binary. Every section after the first that carries a hunk for the path, a binary section that carries a hunk, and a section with no path are each listed under Coverage gaps; only a section that is none of these is reviewed. So when the first section on a path is binary, no section on that path is reviewed. The run is `partial`, or `failed` when nothing was reviewed.
 - A hunk is not checked against the line counts in its header. One that ends short of those counts, or runs past them, is reviewed as parsed, and the run can be `success`. In a hand-edited hunk, lines that follow the counts are dropped with no trace when a blank line comes first. Three committed diffs (the demo and two eval cases) have headers that disagree with their bodies, so refusing such hunks needs a re-record, and it is deferred until then.
 - The scoreboard's first row is not the reviewers' raw output. The dedupe that feeds it merges two findings of one concern on overlapping lines even when their titles differ. On the committed data the reviewers returned 10 findings and the dedupe left 7.
 - The eval matches a finding to a planted defect only when the file and the concern agree and the lines are within the tolerance. A real defect reported only under another concern is scored as missed, plus one false positive.
