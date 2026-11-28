@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { main as evalMain } from "../../src/cli/eval.ts";
+import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
+import { loadCases, main as evalMain, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
-import type { EvalResult } from "../../src/eval/run-eval.ts";
+import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
+import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
+import { runEval, type EvalResult } from "../../src/eval/run-eval.ts";
 import { renderEvalTable } from "../../src/render/eval-table.ts";
 
 const README = "README.md";
@@ -127,5 +130,25 @@ describe("README demo block", () => {
     expect(body.some((l) => l.startsWith("**Status:**"))).toBe(true);
     expect(body.some((l) => l.startsWith("## Findings"))).toBe(true);
     expect(body.some((l) => l.startsWith("_Kept by"))).toBe(true);
+  });
+});
+
+describe("README claims about the committed data", () => {
+  test("the reviewers returned 10 findings and the same-lens dedupe left 7 (Limitations)", async () => {
+    const inner = new ReplayProvider("fixtures/llm");
+    let raw = 0;
+    const provider: LLMProvider = {
+      async complete(req, schema) {
+        const result = await inner.complete(req, schema);
+        if (req.role === "reviewer") raw += (result.parsed as { findings: unknown[] }).findings.length;
+        return result;
+      },
+    };
+    let t = 0;
+    const clock = { now: () => (t += 1) };
+    const result = await runEval(loadCases("eval/dataset"), { provider, cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, clock }, MATCH_TOLERANCE);
+    const row = result.withoutVerifier;
+    expect({ raw, afterDedupe: row.tp + row.fp + row.dup }).toEqual({ raw: 10, afterDedupe: 7 });
+    expect(readFileSync(README, "utf8")).toContain("the reviewers returned 10 findings and the dedupe left 7");
   });
 });

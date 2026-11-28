@@ -8,8 +8,7 @@ export interface Tier {
 /**
  * Model tiering as config, not magic. The expensive, generative, hard-to-review
  * roles (planner, verifier) get the strongest model; the bounded, parallel
- * reviewer role gets a mid model. The eval reports cost so this tradeoff is legible
- * rather than asserted.
+ * reviewer role gets a mid model.
  *
  * Pinned IDs (as of build, 2026-06): the latest Claude family.
  */

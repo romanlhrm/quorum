@@ -16,7 +16,7 @@ It implements one pattern (planner, reviewers, verifier) and puts the work into 
 
 1. **Runs offline and deterministically.** Every model call goes through an `LLMProvider` port. The default `ReplayProvider` reads content-hash-keyed fixtures and has no network client, so a cache miss throws. `bun test` passes with no key, and CI runs it on a fresh checkout with no secrets configured.
 2. **Handles failure per node.** Each reviewer and verifier node ends as `success` or `failed`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
-3. **Scores the pipeline step by step.** The eval reports precision and recall for the reviewers alone, then with the isolated verifier, then with the keep rule, plus a keep-threshold sensitivity sweep. On the committed data the verifier refutes nothing, so the only change in the scoreboard comes from the keep rule (see The eval).
+3. **Scores the pipeline step by step.** The eval reports precision and recall for the reviewers after the same-lens dedupe, then with the isolated verifier, then with the keep rule, plus a keep-threshold sensitivity sweep. On the committed data the verifier refutes nothing, so the only change in the scoreboard comes from the keep rule (see The eval).
 4. **Types every boundary.** Zod schemas are the single source of truth. The Anthropic `json_schema` is derived from them, and checks JSON Schema can't express (such as `lineStart ≤ lineEnd`) feed the retry loop.
 5. **Traces every node.** Each node writes a JSONL record with latency, status and parents. A node that calls a model also records the model and its token counts.
 6. **Builds the review tasks from the diff.** The planner chooses and scopes concerns per hunk, so the number of nodes depends on the diff. Every reviewer and verifier node is created with no parents, so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.
@@ -114,7 +114,7 @@ Full run-level reproducibility holds in replay mode. With a live model, nodes ar
 
 | config | recall | precision | FP-rate | TP | FP | dup | missed |
 |---|---|---|---|---|---|---|---|
-| reviewers only (no verifier) | 100% | 43% | 57% | 3 | 4 | 0 | 0 |
+| reviewers, after same-lens dedupe (no verifier) | 100% | 43% | 57% | 3 | 4 | 0 | 0 |
 | + isolated verifier | 100% | 43% | 57% | 3 | 4 | 0 | 0 |
 | + keep rule (full pipeline) | 100% | 50% | 50% | 3 | 3 | 0 | 0 |
 
@@ -172,13 +172,14 @@ Then copy the eval output into the README between the `eval:start` and `eval:end
 
 ## Model tiering
 
-Tiering is config. The planner and verifier run on the strongest model because their output is hardest to check. The parallel, bounded reviewers run on a mid-tier model. Pinned IDs as of June 2026: `claude-opus-4-8`, `claude-sonnet-4-6`. Pricing is approximate and used to compare configurations.
+Tiering is config. The planner and verifier run on the strongest model because their output is hardest to check. The parallel, bounded reviewers run on a mid-tier model. Pinned IDs as of June 2026: `claude-opus-4-8`, `claude-sonnet-4-6`. Pricing is approximate and feeds only the report's cost line.
 
 ## Limitations
 
 - Reviewers see each hunk plus its context lines, not the whole file or repo. Generate the diff with more context (`git diff -U20`) for a wider window. Whole-file and cross-file retrieval are out of scope.
 - One diff in, one report out. One provider (Anthropic). JSONL persistence only.
 - A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file. Two different defects on the same lines can corroborate each other.
+- The scoreboard's first row is not the reviewers' raw output. The dedupe that feeds it merges two findings of one concern on overlapping lines even when their titles differ. On the committed data the reviewers returned 10 findings and the dedupe left 7.
 - The eval matches a finding to a planted defect only when the file and the concern agree and the lines are within the tolerance. A real defect reported only under another concern is scored as missed, plus one false positive.
 - The report shows two findings as one issue when they share a location and their titles match after lowercasing and dropping punctuation, or one title starts with the other. The same defect under a reworded title is shown as two issues. Two different issues whose titles share an opening, on overlapping lines, are shown as one.
 - The eval uses the same test only for a finding that matched no planted defect. Such a finding counts as a duplicate, not a false positive, when it is the same issue as a matched finding or as an earlier unmatched one. So two defects on the same lines, each matched by a same-titled finding, appear as one issue in the report and as two true positives in the eval.

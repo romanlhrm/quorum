@@ -20,7 +20,7 @@ export function renderEvalTable(r: EvalResult): string {
   out.push("## Eval scoreboard", "");
   out.push("| config | recall | precision | FP-rate | TP | FP | dup | missed |");
   out.push("|---|---|---|---|---|---|---|---|");
-  out.push(row("reviewers only (no verifier)", r.withoutVerifier));
+  out.push(row("reviewers, after same-lens dedupe (no verifier)", r.withoutVerifier));
   out.push(row("+ isolated verifier", r.verifierOnly));
   out.push(row("+ keep rule (full pipeline)", r.withVerifier));
   out.push("");
