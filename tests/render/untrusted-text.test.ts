@@ -6,7 +6,8 @@ import { PlannerOutput } from "../../src/domain/schemas/review-plan.ts";
 import type { TraceRecord } from "../../src/domain/schemas/trace.ts";
 import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
 import { errorLabel, internalError } from "../../src/cli/internal-error.ts";
-import { oneLine, renderReportMarkdown } from "../../src/render/report-markdown.ts";
+import { renderReportMarkdown } from "../../src/render/report-markdown.ts";
+import { oneLine } from "../../src/render/report-markdown.ts";
 import { renderTraceSummary } from "../../src/render/trace-summary.ts";
 
 // Class T (A2-I3, A1-M9, T4-M5): no string from a model answer or from the diff can open a block, a heading,
