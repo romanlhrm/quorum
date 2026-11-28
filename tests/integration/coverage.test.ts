@@ -377,6 +377,11 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a git section followed by UTF-16BE text lists that text by its first line", sec("one.ts") + Buffer.from(sec("two.ts"), "utf16le").swap16().toString("utf8"), "partial", [outside(6, 7)], ["one.ts#0"]],
     // Round B10, I-3: the binary marker is only what git prints, so a message line that starts with "Binary files" is not one.
     ["git log -p --format=%B whose message line starts with Binary files, after a mode-only section, lists no binary file", git("git-log-p-message-binary-files"), "success", [], ["nonl.ts#0", "app.ts#0"]],
+    // Round B10, I-2 (named, not silent): a message line that is a column-0 hunk header, after another commit's last hunk, is read as a hunk of that file, and that whole section is listed.
+    ["git log -p --format=%B whose older commit's message holds a column-0 hunk header: the newer commit's section is listed", git("git-log-p-message-hunk-header"), "partial", [unread(3, 11, 1, 0), unread(3, 11, 1, 1)], ["my file.ts#0"]],
+    ["git format-patch --stdout whose second patch body holds a column-0 hunk header: the first patch's section is listed", git("format-patch-series-message-hunk-header"), "partial", [unread(7, 24, 1, 0), unread(7, 24, 1, 1)], ["my file.ts#0"]],
+    // Round B10, M-3: the | quoting prefix of a hunk header.
+    ["a | quoted diff after a git section", sec("zero.ts") + indent(sec("one.ts"), "| "), "partial", [outside(1, 10)], ["zero.ts#0"]],
     ["a NUL inside a UTF-8 hunk body is reviewed (M-7)", L("diff --git a/z.ts b/z.ts", "--- a/z.ts", "+++ b/z.ts", "@@ -1 +1 @@", "-a", "+const s = \"\u0000\";"), "success", [], ["z.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
@@ -412,7 +417,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   });
 
   test("real git, format-patch and log outputs list no line the parser could not read", async () => {
-    const names = ["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-copy-break", "git-diff-no-prefix", "git-diff-U0", "git-diff-gitlink", "git-log-p-message-binary-files"];
+    const names = ["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-copy-break", "git-diff-no-prefix", "git-diff-U0", "git-diff-gitlink", "git-log-p-message-binary-files", "git-diff-mode-and-content", "git-diff-B-rewrite"];
     // Round B10, I-3: a binary gap is filtered only for an output that holds a binary file.
     const holdsBinary = new Set(["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-no-prefix", "git-diff-U0"]);
     for (const name of names) {

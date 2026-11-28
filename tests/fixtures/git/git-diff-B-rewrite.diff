@@ -1,0 +1,88 @@
+diff --git a/big.ts b/big.ts
+old mode 100644
+new mode 100755
+dissimilarity index 100%
+index 6444d64..7b592c2
+--- a/big.ts
++++ b/big.ts
+@@ -1,40 +1,40 @@
+-export const line1 = 1 * 1000 + 7; // original content number 1
+-export const line2 = 2 * 1000 + 7; // original content number 2
+-export const line3 = 3 * 1000 + 7; // original content number 3
+-export const line4 = 4 * 1000 + 7; // original content number 4
+-export const line5 = 5 * 1000 + 7; // original content number 5
+-export const line6 = 6 * 1000 + 7; // original content number 6
+-export const line7 = 7 * 1000 + 7; // original content number 7
+-export const line8 = 8 * 1000 + 7; // original content number 8
+-export const line9 = 9 * 1000 + 7; // original content number 9
+-export const line10 = 10 * 1000 + 7; // original content number 10
+-export const line11 = 11 * 1000 + 7; // original content number 11
+-export const line12 = 12 * 1000 + 7; // original content number 12
+-export const line13 = 13 * 1000 + 7; // original content number 13
+-export const line14 = 14 * 1000 + 7; // original content number 14
+-export const line15 = 15 * 1000 + 7; // original content number 15
+-export const line16 = 16 * 1000 + 7; // original content number 16
+-export const line17 = 17 * 1000 + 7; // original content number 17
+-export const line18 = 18 * 1000 + 7; // original content number 18
+-export const line19 = 19 * 1000 + 7; // original content number 19
+-export const line20 = 20 * 1000 + 7; // original content number 20
+-export const line21 = 21 * 1000 + 7; // original content number 21
+-export const line22 = 22 * 1000 + 7; // original content number 22
+-export const line23 = 23 * 1000 + 7; // original content number 23
+-export const line24 = 24 * 1000 + 7; // original content number 24
+-export const line25 = 25 * 1000 + 7; // original content number 25
+-export const line26 = 26 * 1000 + 7; // original content number 26
+-export const line27 = 27 * 1000 + 7; // original content number 27
+-export const line28 = 28 * 1000 + 7; // original content number 28
+-export const line29 = 29 * 1000 + 7; // original content number 29
+-export const line30 = 30 * 1000 + 7; // original content number 30
+-export const line31 = 31 * 1000 + 7; // original content number 31
+-export const line32 = 32 * 1000 + 7; // original content number 32
+-export const line33 = 33 * 1000 + 7; // original content number 33
+-export const line34 = 34 * 1000 + 7; // original content number 34
+-export const line35 = 35 * 1000 + 7; // original content number 35
+-export const line36 = 36 * 1000 + 7; // original content number 36
+-export const line37 = 37 * 1000 + 7; // original content number 37
+-export const line38 = 38 * 1000 + 7; // original content number 38
+-export const line39 = 39 * 1000 + 7; // original content number 39
+-export const line40 = 40 * 1000 + 7; // original content number 40
++const replaced1 = 'completely different text 1';
++const replaced2 = 'completely different text 2';
++const replaced3 = 'completely different text 3';
++const replaced4 = 'completely different text 4';
++const replaced5 = 'completely different text 5';
++const replaced6 = 'completely different text 6';
++const replaced7 = 'completely different text 7';
++const replaced8 = 'completely different text 8';
++const replaced9 = 'completely different text 9';
++const replaced10 = 'completely different text 10';
++const replaced11 = 'completely different text 11';
++const replaced12 = 'completely different text 12';
++const replaced13 = 'completely different text 13';
++const replaced14 = 'completely different text 14';
++const replaced15 = 'completely different text 15';
++const replaced16 = 'completely different text 16';
++const replaced17 = 'completely different text 17';
++const replaced18 = 'completely different text 18';
++const replaced19 = 'completely different text 19';
++const replaced20 = 'completely different text 20';
++const replaced21 = 'completely different text 21';
++const replaced22 = 'completely different text 22';
++const replaced23 = 'completely different text 23';
++const replaced24 = 'completely different text 24';
++const replaced25 = 'completely different text 25';
++const replaced26 = 'completely different text 26';
++const replaced27 = 'completely different text 27';
++const replaced28 = 'completely different text 28';
++const replaced29 = 'completely different text 29';
++const replaced30 = 'completely different text 30';
++const replaced31 = 'completely different text 31';
++const replaced32 = 'completely different text 32';
++const replaced33 = 'completely different text 33';
++const replaced34 = 'completely different text 34';
++const replaced35 = 'completely different text 35';
++const replaced36 = 'completely different text 36';
++const replaced37 = 'completely different text 37';
++const replaced38 = 'completely different text 38';
++const replaced39 = 'completely different text 39';
++const replaced40 = 'completely different text 40';

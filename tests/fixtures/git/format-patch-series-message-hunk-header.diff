@@ -1,0 +1,47 @@
+From d4da640075905db2af8ff9588606938a8a4397c6 Mon Sep 17 00:00:00 2001
+From: T <t@example.invalid>
+Date: Fri, 9 Jan 2026 10:00:00 +0000
+Subject: [PATCH 1/2] deep minus two
+
+---
+ deep.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/deep.ts b/deep.ts
+index 89df343..adfd6d8 100644
+--- a/deep.ts
++++ b/deep.ts
+@@ -8,7 +8,7 @@ export function deep(xs: number[]): number {
+       total += w;
+       const v = total % 7;
+       if (v === 3) {
+-        total -= 1;
++        total -= 2;
+       }
+     }
+   }
+-- 
+2.46.0.windows.1
+
+
+From edb34700f9763a8cc888bbc459e018e0029248e2 Mon Sep 17 00:00:00 2001
+From: T <t@example.invalid>
+Date: Fri, 9 Jan 2026 10:00:00 +0000
+Subject: [PATCH 2/2] Explain the header
+
+@@ -10,7 +10,7 @@
+is what git printed.
+---
+ my file.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/my file.ts b/my file.ts
+index 3af6f20..48853d3 100644
+--- a/my file.ts	
++++ b/my file.ts	
+@@ -1 +1 @@
+-export const s = 3;
++export const s = 4;
+-- 
+2.46.0.windows.1
+
