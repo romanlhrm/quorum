@@ -35,8 +35,9 @@ function refusal(f: DiffFile, file: string | null, repeated: boolean): string | 
  * one file apart. So `(file, hunkIndex)` is unique and `hunkIndex` is the index in its section.
  * Every other hunk comes back as a gap: a section with a line not in the form git prints, no path,
  * a repeated path, or binary. A binary section with no hunk is one gap, index 0.
- * Lines outside every hunk that look like a hunk header but were not read as one, that hold U+0000, or that hold
- * lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, are one gap, section 0,
+ * Lines outside every hunk that look like a hunk header but were not read as one, that hold U+0000, that hold
+ * lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, or that are not text git
+ * prints there by default, are one gap, section 0,
  * and `diff --git` lines that hold a lone carriage return are one more, section 0 at the next index.
  */
 export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {
@@ -44,7 +45,7 @@ export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: Di
   const gaps: DiffGap[] = [];
   const claimed = new Set<string>();
   const out = diff.unplaced;
-  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) outside every hunk hold text that was not read (a diff or hunk header in another form, or text that is not UTF-8), first at input line ${out[0]}: not reviewed` });
+  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) outside every hunk are not text git prints there by default, first at input line ${out[0]}: not reviewed` });
   const cr = diff.loneCr;
   if (cr.length > 0) gaps.push({ section: 0, hunkIndex: gaps.length, file: null, reason: `${cr.length} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${cr[0]}: not reviewed` });
   diff.files.forEach((f, s) => {
