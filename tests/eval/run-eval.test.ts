@@ -269,4 +269,54 @@ describe("defect matching is greedy, in the order the findings are listed (D2-I1
     const s = r.withoutVerifier;
     expect({ tp: s.tp, fp: s.fp, missed: s.missed }).toEqual({ tp: 2, fp: 0, missed: 0 });
   });
+
+  // Round B13, N-1: the verifier and sweep rows (the reviewer's P3, P1 and P4). Each finding: concern, line, severity, title, verdict.
+  type F = { concern: string; line: number; severity: string; title: string; outcome: string; conf: number };
+  const byFinding = (fs: F[]): LLMProvider => {
+    const concerns = [...new Set(fs.map((f) => f.concern))];
+    return {
+      async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+        let out: unknown;
+        if (req.role === "planner") out = { items: [{ file: "m.ts", hunkIndex: 0, concerns, reason: "r" }] };
+        else if (req.role === "reviewer") {
+          const c = concerns.find((k) => req.user.includes(`Report ${k} issues`))!;
+          out = { findings: fs.filter((f) => f.concern === c).map((f) => ({ lineStart: f.line, lineEnd: f.line, severity: f.severity, title: f.title, rationale: "because", suggestedFix: null, confidence: 0.9 })) };
+        } else {
+          const f = fs.find((g) => req.user.includes(`title: ${g.title}\n`))!;
+          out = { outcome: f.outcome, confidence: f.conf, reasoning: "rsn" };
+        }
+        return { parsed: schema.parse(out), raw: JSON.stringify(out), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+  };
+  const evalOf = async (fs: F[], threshold = 0.6) => {
+    let t = 0;
+    return runEval([{ name: "two", diff: m, truth: { kind: "defect", defects } }], { provider: byFinding(fs), cfg: { confidenceThreshold: threshold, voteFloor: 2 }, concurrency: 2, clock: { now: () => (t += 1) } }, 3);
+  };
+  const s3 = (s: { tp: number; fp: number; missed: number }) => ({ tp: s.tp, fp: s.fp, missed: s.missed });
+
+  test("the verifier row lists the kept findings first, then the keep rule's drops: y kept by two votes takes the defect at 10 and x, dropped by the keep rule, the one at 14 (TP 2, FP 1, missed 0; N-1, P3)", async () => {
+    const r = await evalOf([
+      { concern: "security", line: 12, severity: "medium", title: "x", outcome: "upheld", conf: 0.9 },
+      { concern: "security", line: 8, severity: "low", title: "y", outcome: "upheld", conf: 0.9 },
+      { concern: "correctness", line: 8, severity: "low", title: "z", outcome: "upheld", conf: 0.9 },
+    ]);
+    expect(s3(r.verifierOnly)).toEqual({ tp: 2, fp: 1, missed: 0 });
+  });
+
+  test("a sweep row lists its kept findings most severe first: x critical comes before y, so the defect at 10 takes x (TP 1, FP 1, missed 1; N-1, P1)", async () => {
+    const r = await evalOf([
+      { concern: "security", line: 8, severity: "high", title: "y", outcome: "upheld", conf: 0.95 },
+      { concern: "security", line: 12, severity: "critical", title: "x", outcome: "upheld", conf: 0.95 },
+    ]);
+    expect({ threshold: r.sensitivity[0]!.threshold, ...s3(r.sensitivity[0]!.score) }).toEqual({ threshold: 0.6, tp: 1, fp: 1, missed: 1 });
+  });
+
+  test("a sweep row lists the run's kept findings first, then those it drops: with a run threshold of 0.9, x critical upheld at 0.8 comes after y, so at 0.6 and 0.75 y takes the defect at 10 and x the one at 14 (TP 2, FP 0, missed 0; N-1, P4)", async () => {
+    const r = await evalOf([
+      { concern: "security", line: 12, severity: "critical", title: "x", outcome: "upheld", conf: 0.8 },
+      { concern: "security", line: 8, severity: "high", title: "y", outcome: "upheld", conf: 0.95 },
+    ], 0.9);
+    expect(r.sensitivity.slice(0, 2).map((s) => ({ threshold: s.threshold, ...s3(s.score) }))).toEqual([{ threshold: 0.6, tp: 2, fp: 0, missed: 0 }, { threshold: 0.75, tp: 2, fp: 0, missed: 0 }]);
+  });
 });
