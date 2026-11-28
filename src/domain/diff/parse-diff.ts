@@ -82,7 +82,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       newPath = cleanPath(line.slice("rename to ".length));
     } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
-    else if (line.startsWith("Binary files")) binary = true;
+    else if (line.startsWith("Binary files") || line === "GIT binary patch") binary = true;
     else if (line.trim() !== "" && !GIT_HEADER.test(line)) pending.push(i + 1);
 
     i++;

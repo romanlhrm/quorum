@@ -320,11 +320,12 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   const hgPlain = L("diff -r 1a2b3c4d5e6f h.ts", "--- a/h.ts\tThu Jan 01 00:00:00 1970 +0000", "+++ b/h.ts\tThu Jan 01 00:00:00 1970 +0000", "@@ -1,2 +1,2 @@", " a", "-b", "+eval(h)");
   const crSection = (f: string): string => `${[`diff --git a/${f} b/${f}`, `--- a/${f}`, `+++ b/${f}`, "@@ -1,1 +1,1 @@", "-a", `+eval(${f.slice(0, -3)})`].join("\r")}\r`;
   const loneCr = (n: number, line: number): string => `${n} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${line}: not reviewed`;
+  const binaryFile = (section: number): string => `binary file (section ${section}): not reviewed`;
 
   // Each row: the input, the status, the diff gaps, and the hunks the planner was shown.
   const rows: Array<[string, string, "success" | "partial" | "failed", string[], string[]]> = [
     ["a byte order mark before the first diff --git line is not part of the diff", "\uFEFF" + sec("one.ts") + sec("two.ts"), "success", [], ["one.ts#0", "two.ts#0"]],
-    ["a byte order mark before real git diff output: every hunk is reviewed", "\uFEFF" + git("git-diff"), "success", [], ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0"]],
+    ["a byte order mark before real git diff output: every hunk is reviewed", "\uFEFF" + git("git-diff"), "partial", [binaryFile(5)], ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0"]],
     ["plain diff -u output before a git section is listed by its @@ line", git("diff-u") + sec("two.ts"), "partial", [outside(1, 3)], ["two.ts#0"]],
     ["diff -ru output before a git section is listed by its @@ line", git("diff-ru") + sec("two.ts"), "partial", [outside(1, 5)], ["two.ts#0"]],
     ["diff -ru output after a git section refuses that section, so its hunk is not reviewed as one.ts", sec("one.ts") + git("diff-ru"), "failed", [unread(4, 7, 1, 0), unread(4, 7, 1, 1)], []],
@@ -346,12 +347,17 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a tab-indented line mid-body refuses the section (it was the deferred pin's row)", L("diff --git a/t.ts b/t.ts", "--- a/t.ts", "+++ b/t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"), "failed", [unread(1, 6, 1, 0)], []],
     ["a word diff line in an add-only hunk refuses the section", L("diff --git a/n.ts b/n.ts", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,2 @@", "{+eval(n)+}", "+b") + sec("two.ts"), "partial", [unread(1, 5, 1, 0)], ["two.ts#0"]],
     ["a blank line between two hunks of a section is not an unread line", L("diff --git a/b.ts b/b.ts", "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-a", "+b", "", "@@ -5 +5 @@", "-c", "+eval(b)"), "success", [], ["b.ts#0", "b.ts#1"]],
-    ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [unread(7, 6, 1, 0), unread(7, 6, 1, 1), unread(1, 26, 2, 0), unread(1, 46, 7, 0)], []],
+    ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [unread(7, 6, 1, 0), unread(7, 6, 1, 1), unread(1, 26, 2, 0), binaryFile(5), unread(1, 46, 7, 0)], []],
     // Round B8, open item 3: a section whose lines end in a lone CR sits whole inside its diff --git line.
     ["a section whose lines end in a lone carriage return, after an LF section, is listed by its diff --git line", sec("one.ts") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
     ["a file whose lines all end in a lone carriage return is listed by its first line", crSection("one.ts"), "failed", [loneCr(1, 1)], []],
     ["a lone-CR section after an LF section that ends in CRLF is listed too", sec("one.ts").replaceAll("\n", "\r\n") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
     ["a hunk-header-shaped line outside every hunk and a lone-CR section are two gaps", git("diff-u") + sec("one.ts") + crSection("two.ts"), "partial", [outside(1, 3), loneCr(1, 14)], ["one.ts#0"]],
+    // Round B8, open item 5: every binary section is one gap, so a code file that .gitattributes marks binary is named.
+    ["a Binary files section with no hunk, after a reviewed section, is one gap", sec("one.ts") + L("diff --git a/img.png b/img.png", "index 1111111..2222222 100644", "Binary files a/img.png and b/img.png differ"), "partial", [binaryFile(2)], ["one.ts#0"]],
+    ["a GIT binary patch section with no hunk, after a reviewed section, is one gap", sec("one.ts") + L("diff --git a/img.png b/img.png", "new file mode 100644", "index 0000000..b61062a", "GIT binary patch", "literal 19", "acmeAS@N?(olHy`uVBq!ia0y~$Vg>*sQUc@v", "", "literal 0", "HcmV?d00001", ""), "partial", [binaryFile(2)], ["one.ts#0"]],
+    ["a binary-only diff lists its section, and nothing is reviewed", L("diff --git a/app.ts b/app.ts", "index 1111111..2222222 100644", "Binary files a/app.ts and b/app.ts differ"), "failed", [binaryFile(1)], []],
+    ["git diff --binary: the GIT binary patch section is listed", git("git-diff-binary"), "partial", [binaryFile(5)], ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
@@ -377,7 +383,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     for (const name of names) {
       const diff = parseDiff(git(name));
       const { report } = await run(git(name));
-      expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ")) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
+      expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ") && !g.startsWith("binary file ")) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
     }
   });
 });

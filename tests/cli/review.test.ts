@@ -196,8 +196,10 @@ describe("CLI exit codes", () => {
       "",
     ]);
     expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
-    expect(err).toContain("no reviewable files");
-    expect(out).toBe("");
+    const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+    if (tracePath !== undefined) rmSync(tracePath, { force: true });
+    expect(out).toContain("binary file (section 1): not reviewed");
+    expect(out).not.toContain("planner transport down");
   });
 
   test("review main() returns 1 for a rename-only diff, and the message does not say the planner selected nothing", async () => {
@@ -635,11 +637,11 @@ describe("CLI: the exit-code table the README's exit-code paragraph states (C6-I
     ["every hunk is refused (a binary section with a hunk)", binaryWithHunk("img.png"), {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
     ["every hunk is refused (a section with no path)", noPath, {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
     ["an empty file", [""], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
-    ["a binary-only diff", binaryNoHunk("img.png"), {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
+    ["a binary-only diff", binaryNoHunk("img.png"), {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
     ["a rename-only diff", ["diff --git a/old.ts b/new.ts", "similarity index 100%", "rename from old.ts", "rename to new.ts"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
     ["a mode-change-only diff", ["diff --git a/run.sh b/run.sh", "old mode 100644", "new mode 100755"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
     ["plain diff -u output, with no line starting diff --git", ["--- a/x.ts", "+++ b/x.ts", "@@ -1 +1 @@", "-a", "+b"], {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
-    ["one reviewable section and one binary section with no hunk", [...text("a.ts"), ...binaryNoHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "success", report: "printed", plannerCalls: 1 }],
+    ["one reviewable section and one binary section with no hunk", [...text("a.ts"), ...binaryNoHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "partial", report: "printed", plannerCalls: 1 }],
     ["one reviewable section and one binary section with a hunk", [...text("a.ts"), ...binaryWithHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "partial", report: "printed", plannerCalls: 1 }],
     ["the planner selects nothing, no coverage gap", text("a.ts"), { planner: { items: [] } }, { exit: 0, status: "success", report: "printed", plannerCalls: 1 }],
     ["the planner selects nothing, gap: a binary section with a hunk", [...text("a.ts"), ...binaryWithHunk("img.png")], { planner: { items: [] } }, { exit: 1, status: "failed", report: "printed", plannerCalls: 1 }],
