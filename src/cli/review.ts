@@ -5,6 +5,7 @@ import { makeProvider, resolveMode } from "../adapters/llm/make-provider.ts";
 import { writeTrace } from "../adapters/io/trace-writer.ts";
 import { systemClock } from "../adapters/system-clock.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_FIXTURES_DIR, DEFAULT_KEEP } from "../config.ts";
+import { reviewableHunks } from "../domain/diff/hunk-lookup.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
 import { runReview, type ReviewOutcome } from "../domain/orchestrator.ts";
 import type { Clock } from "../domain/ports/clock.ts";
@@ -49,7 +50,9 @@ async function run(
     return 2;
   }
   const diff = parseDiff(raw);
-  if (!diff.files.some((f) => !f.binary && f.hunks.length > 0)) {
+  const reviewable = reviewableHunks(diff);
+  // Nothing at all to review. A diff whose hunks are all refused goes on, so its report lists them.
+  if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {
     process.stderr.write("no reviewable files in diff (empty or binary-only)\n");
     return 1;
   }

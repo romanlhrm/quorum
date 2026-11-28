@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main as evalMain } from "../../src/cli/eval.ts";
+import { main as reviewMain } from "../../src/cli/review.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
 
 let dir: string;
@@ -41,6 +42,21 @@ function never(): { provider: LLMProvider; calls: () => number } {
     },
   };
 }
+
+describe("review: coverage", () => {
+  test("review main() returns 1 and lists the gap for a diff whose only hunk is refused (a binary section carrying a hunk), with no planner call", async () => {
+    const path = join(dir, "binary-hunk.diff");
+    writeFileSync(path, ["diff --git a/x.bin b/x.bin", "Binary files a/x.bin and b/x.bin differ", "@@ -1 +1 @@", "-old", "+new", ""].join("\n"));
+    const { provider, calls } = never();
+    expect(await reviewMain([path], {}, { provider })).toBe(1);
+    expect(calls()).toBe(0);
+    expect(err).not.toContain("no reviewable files");
+    expect(out).toContain("**Status:** failed");
+    expect(out).toContain("binary section (section 1, hunk 0): not reviewed");
+    expect(out).toContain("no reviewable hunk in the diff; the planner was not called");
+    expect(out.toLowerCase()).not.toContain("selected nothing");
+  });
+});
 
 describe("eval: coverage", () => {
   test("a hunkless eval case is failed with no provider call", async () => {
