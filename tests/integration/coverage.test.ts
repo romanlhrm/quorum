@@ -227,7 +227,7 @@ describe("coverage: nothing reviewed is failed (I7)", () => {
     expect(seen).toEqual({ planner: [], reviewer: [], verifier: [] });
     expect(trace.some((r) => r.type === "planner")).toBe(false);
     expect(report.failedNodes).toEqual([{ nodeId: "diff", type: "diff", concern: null, file: null, reason: NO_HUNK }]);
-    expect(md).toContain("Reason: no hunk could be reviewed (see Coverage gaps)");
+    expect(md).toContain("Reason: nothing was reviewed (see Coverage gaps)");
     expect(md).not.toContain("selected nothing");
   });
 
@@ -238,7 +238,7 @@ describe("coverage: nothing reviewed is failed (I7)", () => {
     expect(seen.planner).toEqual([]);
     expect(trace.some((r) => r.type === "planner")).toBe(false);
     expect(report.failedNodes.map((n) => n.reason)).toEqual(["binary section (section 1, hunk 0): not reviewed", NO_HUNK]);
-    expect(md).toContain("Reason: no hunk could be reviewed (see Coverage gaps)");
+    expect(md).toContain("Reason: nothing was reviewed (see Coverage gaps)");
   });
 
   test("the planner declining every shown hunk while a diff gap exists is failed, and the reason points at the gaps", async () => {
@@ -246,7 +246,7 @@ describe("coverage: nothing reviewed is failed (I7)", () => {
     expect(seen.planner).toHaveLength(1);
     expect(report.runStatus).toBe("failed");
     expect(diffGaps(report)).toEqual(["binary section (section 1, hunk 0): not reviewed"]);
-    expect(md).toContain("Reason: no hunk could be reviewed (see Coverage gaps)");
+    expect(md).toContain("Reason: nothing was reviewed (see Coverage gaps)");
     expect(md).not.toContain("selected nothing");
   });
 });

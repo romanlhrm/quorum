@@ -74,7 +74,7 @@ describe("one definition of why a run failed (T4-M3) and of what survives the ve
   const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")];
 
   test("only aggregate.ts words why nothing was reviewed", () => {
-    const words = ["no reviewer succeeded", "every plan item was refused", "no hunk could be reviewed"];
+    const words = ["no reviewer succeeded", "every plan item was refused", "nothing was reviewed (see Coverage gaps)"];
     expect(srcFiles.length).toBeGreaterThan(20);
     for (const file of srcFiles.filter((f) => !/[\\/]aggregate\.ts$/.test(f))) {
       const text = readFileSync(file, "utf8");

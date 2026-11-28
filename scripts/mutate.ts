@@ -108,7 +108,7 @@ const MUTS: M[] = [
   { id: "orchestrator-hunkless-calls-planner", file: "src/domain/orchestrator.ts", find: "    return finish([], failedNodes, { runId, diffSummary, coverage: { plannedTasks: 0, reviewedTasks: 0 }, usage, tiering, cfg, runStart, clock, trace, record });\n  }\n\n  // 1. PLAN", replace: "  }\n\n  // 1. PLAN" },
   { id: "aggregate-diff-gap-not-refused", file: "src/domain/agents/aggregate.ts", find: ' || n.type === "diff"', replace: "" },
   { id: "render-plan-item-reason-lost", file: "src/domain/agents/aggregate.ts", find: '  if (failedNodes.some((n) => n.type === "plan-item")) return "every plan item was refused";\n', replace: "" },
-  { id: "render-diff-gap-reason-as-plan-item", file: "src/domain/agents/aggregate.ts", find: '  return "no hunk could be reviewed (see Coverage gaps)";', replace: '  return "every plan item was refused";' },
+  { id: "render-diff-gap-reason-as-plan-item", file: "src/domain/agents/aggregate.ts", find: '  return "nothing was reviewed (see Coverage gaps)";', replace: '  return "every plan item was refused";' },
   { id: "cli-guard-ignores-gaps", file: "src/cli/review.ts", find: " && reviewable.gaps.length === 0) {", replace: ") {" },
   { id: "cli-guard-own-predicate", file: "src/cli/review.ts", find: "  if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {", replace: "  if (!diff.files.some((f) => !f.binary && f.hunks.length > 0)) {" },
   // Who votes: every verdict at the location except refuted; a finding always counts its own concern.

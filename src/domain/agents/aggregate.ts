@@ -92,7 +92,7 @@ export function failureReason(failedNodes: readonly FailedNode[], coverage: Cove
     return `no reviewer succeeded (${failed} of ${coverage.plannedTasks} failed)`;
   }
   if (failedNodes.some((n) => n.type === "plan-item")) return "every plan item was refused";
-  return "no hunk could be reviewed (see Coverage gaps)";
+  return "nothing was reviewed (see Coverage gaps)";
 }
 
 /**

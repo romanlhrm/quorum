@@ -180,7 +180,7 @@ describe("aggregate", () => {
         [[planner], { plannedTasks: 0, reviewedTasks: 0 }, "boom"],
         [[reviewer, reviewer], { plannedTasks: 2, reviewedTasks: 0 }, "no reviewer succeeded (2 of 2 failed)"],
         [[refusedItem], { plannedTasks: 0, reviewedTasks: 0 }, "every plan item was refused"],
-        [[gap], { plannedTasks: 0, reviewedTasks: 0 }, "no hunk could be reviewed (see Coverage gaps)"],
+        [[gap], { plannedTasks: 0, reviewedTasks: 0 }, "nothing was reviewed (see Coverage gaps)"],
         [[], { plannedTasks: 0, reviewedTasks: 0 }, null],
         [[reviewer], { plannedTasks: 2, reviewedTasks: 1 }, null],
         [[gap], { plannedTasks: 1, reviewedTasks: 1 }, null],
