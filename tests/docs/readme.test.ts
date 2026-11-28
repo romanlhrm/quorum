@@ -346,7 +346,7 @@ describe("README Limitations and escape list state what the round B9 pins show (
     for (const sentence of [
       "every `<`, `[` and `&`, a `*` in a kept finding's title",
       "The verifier confidence it shows is the highest among its members, whichever finding leads. `reported by N reviewers` counts the group's findings, so two findings of one concern print `reported by 2 reviewers`.",
-      "Matching is greedy: each planted defect in turn takes the first unused finding that matches it, in the order the findings are listed (the full-pipeline row lists the kept findings; the other rows list the kept findings first and then the dropped ones; each list is most severe first), not the pairing with the most matches.",
+      "Matching is greedy: each planted defect in turn takes the first unused finding that matches it, in the order the findings are listed (each row lists the findings it counts with the kept ones first and then the dropped ones, each part most severe first; the full-pipeline row counts only the kept findings), not the pairing with the most matches.",
       "a finding's severity label can change the recall.",
       "(a `\\ No newline at end of file` marker) is skipped, so when that line holds lone-CR text of a following section, that section is not reviewed and no gap is listed;",
       "turns a bare `https://` URL or `www.` address in a finding's text into a link; plain CommonMark does not.",
