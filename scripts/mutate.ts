@@ -1,7 +1,10 @@
 // Table-driven mutation check. Applies each one-line mutant to src/ one at a time,
 // runs `bun test`, and compares the surviving set with KNOWN_SURVIVORS.
 // Exit 0: survivors equal KNOWN_SURVIVORS. 1: a survivor not listed, or a listed id that was killed.
-// 2: setup problem (red baseline, a `find` not matching exactly once, a file not restored).
+// 2: setup problem (red baseline, src differs from HEAD, a `find` not matching exactly once, a file not restored,
+// an exception in the loop, or a run that failed without a failing test: see `classify`).
+// A kill needs a non-zero exit, at least one `(fail)` line, and the same number of tests as the baseline ran,
+// so a mutant that only stops a test file from loading is an error, never a kill.
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -46,7 +49,7 @@ const MUTS: M[] = [
   { id: "planner-reviews-binary", file: "src/domain/diff/hunk-lookup.ts", find: '  if (f.binary) return "binary section";\n', replace: "" },
   { id: "cli-exit-always-zero", file: "src/cli/review.ts", find: 'return report.runStatus === "failed" ? 1 : 0;', replace: "return 0;" },
   { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable files in diff (empty or binary-only)\\n");\n    return 1;', replace: "    return 0;" },
-  { id: "render-group-ignores-overlap", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
+  { id: "same-issue-ignores-location", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
   { id: "same-issue-ignores-title", file: "src/domain/agents/same-issue.ts", find: 'return ta !== "" && tb !== "" && (ta === tb || ta.startsWith(tb) || tb.startsWith(ta));', replace: "return true;" },
   { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const unverified = group.filter((g) => g.verdict.unverified).length;", replace: "const unverified = 0;" },
   { id: "pricing-unknown-model-nonzero", file: "src/domain/agents/pricing.ts", find: "if (!rate) return 0;", replace: "if (!rate) return 1;" },
@@ -168,21 +171,66 @@ const MUTS: M[] = [
   // The planner's trace counts the hunks it was shown, and a plan item refused twice is one coverage gap.
   { id: "planner-trace-counts-parsed-hunks", file: "src/domain/orchestrator.ts", find: "inputSummary: `${reviewable.shown.length} hunk(s)`,", replace: "inputSummary: `${diffSummary.hunks} hunk(s)`," },
   { id: "planner-refused-listed-twice", file: "src/domain/agents/planner.ts", find: "    if (refused.some((r) => r.file === item.file && r.hunkIndex === item.hunkIndex)) continue; // refused once, listed once\n", replace: "" },
+  // The recording-side shape errors are fatal, a planted defect has a real line range, and the reviewer's in-hunk rule.
+  { id: "fx-shape-error-plain", file: "src/adapters/llm/fixture-store.ts", find: "    throw new FatalProviderError(`replay miss: fixture ${hash}.json is unreadable", replace: "    throw new Error(`replay miss: fixture ${hash}.json is unreadable" },
+  { id: "rp-raw-error-plain", file: "src/adapters/llm/replay-provider.ts", find: "      throw new FatalProviderError(`replay miss: fixture ${hash}.json for a", replace: "      throw new Error(`replay miss: fixture ${hash}.json for a" },
+  { id: "planted-defect-range-refine", file: "src/domain/schemas/eval.ts", find: "(d) => d.lineStart <= d.lineEnd", replace: "() => true" },
+  { id: "reviewer-inhunk-always-true", file: "src/domain/agents/reviewer.ts", find: "l.newLineNo !== null && l.newLineNo >= f.lineStart && l.newLineNo <= f.lineEnd);", replace: "true);" },
+  // The README eval table is compared with what the eval CLI prints, and the baseline test uses the CLI's own loader.
+  { id: "eval-cli-own-threshold", file: "src/cli/eval.ts", find: "{ provider, cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, clock }", replace: "{ provider, cfg: { ...DEFAULT_KEEP, confidenceThreshold: 0.75 }, concurrency: DEFAULT_CONCURRENCY, clock }" },
+  { id: "eval-cli-drops-last-case", file: "src/cli/eval.ts", find: "    .sort();\n  return names.map(", replace: "    .sort()\n    .slice(0, -1);\n  return names.map(" },
+  // Pins from review A2: who is dropped as refuted, dedupe merges, orders, the empty aggregate, the impact labels and the drop line.
+  { id: "refuted-after-low-confidence", file: "src/domain/agents/decide-keep.ts", find: "  if (verdict.outcome === \"refuted\") return { keep: false, keptBy: [], droppedBy: \"refuted\" };\n  if (verdict.verifierConfidence < cfg.confidenceThreshold) return { keep: false, keptBy: [], droppedBy: \"low-confidence\" };", replace: "  if (verdict.verifierConfidence < cfg.confidenceThreshold) return { keep: false, keptBy: [], droppedBy: \"low-confidence\" };\n  if (verdict.outcome === \"refuted\") return { keep: false, keptBy: [], droppedBy: \"refuted\" };" },
+  { id: "dedupe-always-joins-rationale", file: "src/domain/agents/aggregate.ts", find: "existing.rationale === finding.rationale ? existing.rationale : ", replace: "" },
+  { id: "dedupe-fix-from-later", file: "src/domain/agents/aggregate.ts", find: "suggestedFix: existing.suggestedFix ?? finding.suggestedFix,", replace: "suggestedFix: finding.suggestedFix ?? existing.suggestedFix," },
+  { id: "sort-line-descending", file: "src/domain/agents/aggregate.ts", find: "return a.lineStart - b.lineStart;", replace: "return b.lineStart - a.lineStart;" },
+  { id: "sort-file-descending", file: "src/domain/agents/aggregate.ts", find: "return a.file < b.file ? -1 : 1;", replace: "return a.file < b.file ? 1 : -1;" },
+  { id: "dropped-unsorted", file: "src/domain/agents/aggregate.ts", find: "  dropped.sort(bySeverityThenLocation);\n", replace: "" },
+  { id: "matcher-no-tolerance-high", file: "src/eval/matcher.ts", find: "d.lineStart <= f.lineEnd + tolerance", replace: "d.lineStart <= f.lineEnd" },
+  { id: "aggregate-recall-zero-defects", file: "src/eval/scorer.ts", find: "recall: defects === 0 ? 1 : tp / defects,", replace: "recall: defects === 0 ? 0 : tp / defects," },
+  { id: "aggregate-precision-zero-findings", file: "src/eval/scorer.ts", find: "precision: findings === 0 ? 1 : tp / findings,\n    falsePositiveRate", replace: "precision: findings === 0 ? 0 : tp / findings,\n    falsePositiveRate" },
+  { id: "impact-loss-says-gain", file: "src/render/eval-table.ts", find: "dp < 0 ? \"loss\"", replace: "dp < 0 ? \"gain\"" },
+  { id: "impact-cost-says-no-cost", file: "src/render/eval-table.ts", find: "dr < 0 ? \"cost\"", replace: "dr < 0 ? \"no cost\"" },
+  { id: "drop-line-hides-outcome", file: "src/render/report-markdown.ts", find: ": ${f.verdict.outcome} (${f.verdict.verifierConfidence.toFixed(2)}): ", replace: ": (${f.verdict.verifierConfidence.toFixed(2)}): " },
+  { id: "drop-line-hides-reasoning", file: "src/render/report-markdown.ts", find: "): ${inline(f.verdict.reasoning)}`);", replace: ")`);" },
+  { id: "count-line-always-grouped", file: "src/render/report-markdown.ts", find: "groups.length === report.findings.length", replace: "false" },
+  { id: "header-reason-not-shown", file: "src/render/report-markdown.ts", find: "      ? reason\n      : `Reviewed", replace: "      ? \"nothing\"\n      : `Reviewed" },
 ];
 
 const root = join(import.meta.dir, "..");
 const TIMEOUT_MS = 120_000;
+// A failing mutant can print a lot; the default 1 MiB buffer would end the run with ENOBUFS.
+const MAX_BUFFER = 64 * 1024 * 1024;
 
-// Returns true when the suite passed, "timeout" when it hung, false when it exited non-zero.
+interface SuiteRun { status: number; out: string }
+
+// Returns the exit status and the output, or "timeout" when it hung.
 // Throws when the run itself failed (spawn error, killed by a signal): that proves nothing about the tests.
-function suite(): boolean | "timeout" {
-  const r = spawnSync("bun", ["test"], { cwd: root, encoding: "utf8", timeout: TIMEOUT_MS });
+function suite(): SuiteRun | "timeout" {
+  const r = spawnSync("bun", ["test"], { cwd: root, encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER });
   if (r.error !== undefined) {
     if ("code" in r.error && r.error.code === "ETIMEDOUT") return "timeout";
     throw r.error;
   }
   if (r.status === null) throw new Error(`test run ended by signal ${r.signal}`);
-  return r.status === 0;
+  return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
+}
+
+/** How many tests the run executed: the "N pass" and "N fail" lines added up, or null when they are not there. */
+function executed(out: string): number | null {
+  const pass = /^\s*(\d+) pass$/m.exec(out);
+  const failed = /^\s*(\d+) fail$/m.exec(out);
+  return pass === null || failed === null ? null : Number(pass[1]) + Number(failed[1]);
+}
+
+/**
+ * survived: the suite passed. killed: it exited non-zero, printed a `(fail)` line, and ran as many tests as the
+ * baseline. error: it exited non-zero without those (a load or syntax error), which proves nothing about the tests.
+ */
+function classify(run: SuiteRun | "timeout", baselineTests: number): "survived" | "killed" | "killed (timeout)" | "error" {
+  if (run === "timeout") return "killed (timeout)";
+  if (run.status === 0) return "survived";
+  return /^\(fail\) /m.test(run.out) && executed(run.out) === baselineTests ? "killed" : "error";
 }
 
 function fail(code: number, msg: string): never {
@@ -201,13 +249,20 @@ for (const m of MUTS) {
 if (new Set(MUTS.map((m) => m.id)).size !== MUTS.length) fail(2, "setup: duplicate mutant id");
 for (const id of KNOWN_SURVIVORS) if (!MUTS.some((m) => m.id === id)) fail(2, `setup: KNOWN_SURVIVORS id ${id} has no row`);
 
-let baseline: boolean | "timeout" = false;
+// A mutant left in src by an interrupted run would become the "original" below: stop unless src is as committed.
+const tree = spawnSync("git", ["diff", "--quiet", "HEAD", "--", "src"], { cwd: root });
+if (tree.error !== undefined || tree.status === null) fail(2, `setup: could not compare src with HEAD: ${String(tree.error ?? tree.signal)}`);
+if (tree.status !== 0) fail(2, "setup: src differs from HEAD (a mutant left by an interrupted run, or uncommitted work); restore or commit it first");
+
+let baselineTests: number | null = null;
 try {
-  baseline = suite();
+  const run = suite();
+  if (run === "timeout" || run.status !== 0) fail(2, "setup: baseline test suite is not green; no mutant applied");
+  baselineTests = executed(run.out);
 } catch (e) {
   fail(2, `setup: baseline run failed: ${String(e)}`);
 }
-if (baseline !== true) fail(2, "setup: baseline test suite is not green; no mutant applied");
+if (baselineTests === null || baselineTests === 0) fail(2, "setup: could not read the baseline's test count");
 
 const survivors: string[] = [];
 let killed = 0;
@@ -215,20 +270,26 @@ let runnerError = "";
 try {
   for (const m of MUTS) {
     const path = join(root, m.file);
-    let result: boolean | "timeout";
+    let result: ReturnType<typeof classify>;
     try {
       writeFileSync(path, originals.get(path)!.replace(m.find, () => m.replace));
-      result = suite();
+      result = classify(suite(), baselineTests);
     } catch (e) {
       runnerError = `setup: row ${m.id}: test run failed: ${String(e)}`;
       break;
     }
     writeFileSync(path, originals.get(path)!);
-    if (result === true) survivors.push(m.id);
+    if (result === "error") {
+      runnerError = `setup: row ${m.id}: the run failed without a failing test or with a different test count (a load or syntax error?); that is no kill`;
+      break;
+    }
+    if (result === "survived") survivors.push(m.id);
     else killed++;
-    const verdict = result === true ? "SURVIVED" : result === "timeout" ? "KILLED (timeout)" : "KILLED";
-    console.log(`${m.id} ${verdict} ${m.file}`);
+    console.log(`${m.id} ${result === "killed (timeout)" ? "KILLED (timeout)" : result.toUpperCase()} ${m.file}`);
   }
+} catch (e) {
+  // An exception outside the test run (a file that cannot be written, say) is a setup problem, not a survivor.
+  runnerError = `setup: exception in the mutation loop: ${String(e)}`;
 } finally {
   const bad: string[] = [];
   for (const [path, content] of originals) {
