@@ -53,7 +53,7 @@ export interface DiffFile {
 
 export interface Diff {
   readonly files: DiffFile[];
-  /** 1-based input lines outside every hunk that look like a hunk header but were not read as one (another format, an indented, quoted or coloured diff, a combined diff), that hold U+0000 (text that is not UTF-8), that hold lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, or that are non-blank and not text git prints there by default. */
+  /** 1-based input lines outside every hunk that look like a hunk header but were not read as one (another format, an indented, quoted or coloured diff, a combined diff), that hold U+0000 (text that is not UTF-8), that hold lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, or that are non-blank and of no form the parser reads there (`BETWEEN` in parse-diff.ts). */
   readonly unplaced: number[];
   /** 1-based input lines that start a `diff --git` section and still hold a carriage return: a section whose lines end in a lone CR, read as this one line. */
   readonly loneCr: number[];
