@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { FixtureSchema } from "../../src/adapters/llm/fixture-store.ts";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
+import { requestHash } from "../../src/adapters/llm/request-hash.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { FatalProviderError, type LlmRequest } from "../../src/domain/ports/llm-provider.ts";
 
@@ -58,7 +59,7 @@ describe("ReplayProvider", () => {
     const dir = tmp();
     writeFixture(dir, JSON.stringify({ ok: "not-a-boolean" }));
     const provider = new ReplayProvider(dir);
-    await expect(provider.complete(req, schema)).rejects.toThrow();
+    await expect(provider.complete(req, schema)).rejects.toBeInstanceOf(FatalProviderError);
   });
 
   test("every committed fixture passes the strict Fixture schema", () => {
@@ -96,6 +97,101 @@ describe("ReplayProvider", () => {
       );
       expect(err, label).toBeInstanceOf(FatalProviderError);
       expect((err as Error).message, label).toContain(hash);
+    }
+  });
+});
+
+describe("ReplayProvider: a fixture must describe the request it is filed under", () => {
+  /** Write a valid fixture for `req` under req's hash, edited by `edit` first. Returns the hash. */
+  function writeEdited(dir: string, edit: (f: any) => void): string {
+    writeFixture(dir, JSON.stringify({ ok: true }));
+    const { hash } = resolveRequest(req, schema);
+    const path = join(dir, `${hash}.json`);
+    const f = JSON.parse(readFileSync(path, "utf8"));
+    edit(f);
+    writeFileSync(path, JSON.stringify(f));
+    return hash;
+  }
+  async function failure(dir: string): Promise<unknown> {
+    return new ReplayProvider(dir).complete(req, schema).then(
+      () => null,
+      (e: unknown) => e,
+    );
+  }
+
+  test("a fixture recorded for another request, copied under this request's hash, is fatal and names both hashes", async () => {
+    const dir = tmp();
+    const other = resolveRequest({ ...req, user: "another prompt" }, schema);
+    const hash = writeEdited(dir, (f) => (f.request = other.resolved));
+    expect(other.hash).not.toBe(hash);
+    const err = await failure(dir);
+    expect(err).toBeInstanceOf(FatalProviderError);
+    expect((err as Error).message).toContain(`${hash}.json`);
+    expect((err as Error).message).toContain(`was recorded for another request (${other.hash})`);
+  });
+
+  test("an empty request block is fatal as the wrong shape", async () => {
+    const dir = tmp();
+    const hash = writeEdited(dir, (f) => (f.request = {}));
+    const err = await failure(dir);
+    expect(err).toBeInstanceOf(FatalProviderError);
+    expect((err as Error).message).toContain(`${hash}.json`);
+    expect((err as Error).message).toContain("wrong shape");
+  });
+
+  test("a request block with a key beyond the six hashed fields is fatal as the wrong shape", async () => {
+    const dir = tmp();
+    writeEdited(dir, (f) => (f.request.extra = 1));
+    const err = await failure(dir);
+    expect(err).toBeInstanceOf(FatalProviderError);
+    expect((err as Error).message).toContain("wrong shape");
+  });
+
+  test("an extra key at the top level, in response, or in usage is fatal", async () => {
+    const cases: Array<[string, (f: any) => void]> = [
+      ["top level", (f) => (f.extra = 1)],
+      ["response", (f) => (f.response.extra = 1)],
+      ["usage", (f) => (f.response.usage.extra = 1)],
+    ];
+    for (const [label, edit] of cases) {
+      const dir = tmp();
+      writeEdited(dir, edit);
+      const err = await failure(dir);
+      expect(err, label).toBeInstanceOf(FatalProviderError);
+      expect((err as Error).message, label).toContain("wrong shape");
+    }
+  });
+
+  test("a negative or fractional token count is fatal", async () => {
+    const cases: Array<[string, (f: any) => void]> = [
+      ["negative inputTokens", (f) => (f.response.usage.inputTokens = -1)],
+      ["fractional inputTokens", (f) => (f.response.usage.inputTokens = 1.5)],
+      ["negative outputTokens", (f) => (f.response.usage.outputTokens = -1)],
+      ["fractional outputTokens", (f) => (f.response.usage.outputTokens = 1.5)],
+    ];
+    for (const [label, edit] of cases) {
+      const dir = tmp();
+      writeEdited(dir, edit);
+      const err = await failure(dir);
+      expect(err, label).toBeInstanceOf(FatalProviderError);
+      expect((err as Error).message, label).toContain("wrong shape");
+    }
+  });
+
+  test("a negative latencyMs is fatal", async () => {
+    const dir = tmp();
+    writeEdited(dir, (f) => (f.response.latencyMs = -5));
+    const err = await failure(dir);
+    expect(err).toBeInstanceOf(FatalProviderError);
+    expect((err as Error).message).toContain("wrong shape");
+  });
+
+  test("every committed fixture's request hashes to its own file name", () => {
+    const files = readdirSync("fixtures/llm").filter((f) => f.endsWith(".json"));
+    expect(files.length).toBe(25);
+    for (const f of files) {
+      const fixture = FixtureSchema.parse(JSON.parse(readFileSync(join("fixtures/llm", f), "utf8")));
+      expect(`${requestHash(fixture.request)}.json`, f).toBe(f);
     }
   });
 });

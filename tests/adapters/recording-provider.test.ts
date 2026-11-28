@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { RecordingProvider } from "../../src/adapters/llm/recording-provider.ts";
 import { readFixture } from "../../src/adapters/llm/fixture-store.ts";
+import { requestHash } from "../../src/adapters/llm/request-hash.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import type { LLMProvider, LlmRequest, LlmResult } from "../../src/domain/ports/llm-provider.ts";
 
@@ -48,5 +49,25 @@ describe("RecordingProvider", () => {
     const res = await new ReplayProvider(dir).complete(req, schema);
     expect(res.parsed).toEqual({ answer: 4 });
     expect(res.providerMode).toBe("replay");
+  });
+
+  test("for every role, a fixture recorded around a fake inner provider hashes to its own name and is served by the ReplayProvider", async () => {
+    const { ReplayProvider } = await import("../../src/adapters/llm/replay-provider.ts");
+    const own = mkdtempSync(join(tmpdir(), "quorum-rec-trip-"));
+    try {
+      for (const role of ["planner", "reviewer", "verifier"] as const) {
+        const r: LlmRequest = { role, system: `S ${role}\r\n`, user: `U ${role}`, maxTokens: 2048 };
+        await new RecordingProvider(inner, own, () => "2026-06-18T12:00:00.000Z").complete(r, schema);
+        const { hash } = resolveRequest(r, schema);
+        const fixture = readFixture(own, hash);
+        expect(fixture, role).not.toBeNull();
+        expect(requestHash(fixture!.request), role).toBe(hash);
+        const res = await new ReplayProvider(own).complete(r, schema);
+        expect(res.parsed, role).toEqual({ answer: 4 });
+        expect(res.usage, role).toEqual({ inputTokens: 9, outputTokens: 3 });
+      }
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
   });
 });

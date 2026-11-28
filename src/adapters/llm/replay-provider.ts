@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { FatalProviderError, type LLMProvider, type LlmRequest, type LlmResult } from "../../domain/ports/llm-provider.ts";
 import { readFixture } from "./fixture-store.ts";
+import { requestHash } from "./request-hash.ts";
 import { resolveRequest } from "./resolve.ts";
 
 function errMsg(e: unknown): string {
@@ -25,6 +26,12 @@ export class ReplayProvider implements LLMProvider {
         `replay miss: no fixture ${hash}.json for a "${req.role}" call in ${this.fixturesDir}. ` +
           `Re-record with PROVIDER=record (needs ANTHROPIC_API_KEY).`,
       );
+    }
+    // A fixture renamed or copied under another request's hash would answer a
+    // prompt it was never recorded for.
+    const recordedFor = requestHash(fixture.request);
+    if (recordedFor !== hash) {
+      throw new FatalProviderError(`replay miss: fixture ${hash}.json was recorded for another request (${recordedFor})`);
     }
     // A corrupt/stale fixture (raw no longer matches the schema) ends the run
     // here, surfacing the drift loudly instead of returning garbage.

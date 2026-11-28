@@ -2,11 +2,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { FatalProviderError } from "../../domain/ports/llm-provider.ts";
-import type { ResolvedRequest } from "./request-hash.ts";
 
 /**
  * The recorded side of one LLM call. `request` is stored for human auditing
  * (open a fixture, read the exact prompt); the hash filename is the lookup key.
+ * `request` holds exactly the six hashed fields, and the replay reader checks
+ * that it hashes to the file name, so the stored prompt is the one answered.
  * `model`, `stopReason` and `recordedAt` make the eval's provenance claim
  * honest ("recorded from <model> on <date>") — they live in the VALUE, never
  * the key (a timestamp in the key would break determinism).
@@ -14,14 +15,16 @@ import type { ResolvedRequest } from "./request-hash.ts";
  */
 export const FixtureSchema = z
   .object({
-    request: z.custom<ResolvedRequest>((v) => typeof v === "object" && v !== null && !Array.isArray(v)),
+    request: z
+      .object({ model: z.string(), effort: z.string(), maxTokens: z.number(), system: z.string(), user: z.string(), schemaJson: z.record(z.string(), z.unknown()) })
+      .strict(),
     response: z
       .object({
         raw: z.string(),
         usage: z.object({ inputTokens: z.number().int().min(0), outputTokens: z.number().int().min(0) }).strict(),
         model: z.string(),
         stopReason: z.string(),
-        latencyMs: z.number(),
+        latencyMs: z.number().min(0),
         recordedAt: z.string(),
       })
       .strict(),

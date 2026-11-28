@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdtempSync,readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
+import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { main as evalMain } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import { FatalProviderError, type LLMProvider } from "../../src/domain/ports/llm-provider.ts";
@@ -66,6 +69,49 @@ describe("CLI exit code 3 on a fixture error", () => {
     expect(code).toBe(3);
     expect(out).toBe("");
     expect(err).toMatch(/wrong shape/);
+  });
+
+  /** Copy the committed fixtures into `dir` and return the hashes of the verifier calls the demo makes. */
+  async function demoVerifierHashes(): Promise<string[]> {
+    cpSync("fixtures/llm", dir, { recursive: true });
+    const hashes: string[] = [];
+    const inner = new ReplayProvider(dir);
+    const provider: LLMProvider = {
+      async complete(req, schema) {
+        if (req.role === "verifier") hashes.push(resolveRequest(req, schema).hash);
+        return inner.complete(req, schema);
+      },
+    };
+    expect(await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir }, { provider })).toBe(0);
+    out = "";
+    err = "";
+    expect(hashes.length).toBeGreaterThan(1);
+    return hashes;
+  }
+
+  test("review main() returns 3 when one demo verifier fixture is copied over another demo verifier hash", async () => {
+    const [a, b] = await demoVerifierHashes();
+    writeFileSync(join(dir, `${b}.json`), readFileSync(join(dir, `${a}.json`), "utf8"));
+    expect(await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir })).toBe(3);
+    expect(out).toBe("");
+    expect(err).toContain(`fixture ${b}.json was recorded for another request (${a})`);
+  });
+
+  test("review main() returns 3 when a demo fixture name holds a directory, or an empty file", async () => {
+    const [a, b] = await demoVerifierHashes();
+    rmSync(join(dir, `${a}.json`));
+    mkdirSync(join(dir, `${a}.json`));
+    expect(await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir })).toBe(3);
+    expect(out).toBe("");
+    expect(err).toContain(`fixture ${a}.json is unreadable`);
+
+    rmSync(join(dir, `${a}.json`), { recursive: true });
+    cpSync(join("fixtures/llm", `${a}.json`), join(dir, `${a}.json`));
+    writeFileSync(join(dir, `${b}.json`), "");
+    err = "";
+    expect(await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: dir })).toBe(3);
+    expect(out).toBe("");
+    expect(err).toContain(`fixture ${b}.json is unreadable`);
   });
 
   test("eval main() returns 3 and writes nothing to stdout when FIXTURES_DIR is empty", async () => {
