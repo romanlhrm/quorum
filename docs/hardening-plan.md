@@ -1,6 +1,6 @@
 # Hardening plan
 
-**Status:** in progress on branch `hardening`. Tasks 1 and 2 are done. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review. Task 3 has landed; see section 13.
+**Status:** done on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B4; see section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
 
 **Goal:** make every claim in the README true of the committed code and data, and make the test suite fail when one stops being true.
 
@@ -37,7 +37,7 @@ The replay provider does throw on a miss. The orchestrator catches that throw as
 - All 10 recorded verifier verdicts in `fixtures/llm` are `upheld` (confidence 0.72 to 0.97): 7 belong to the eval's five cases and 3 to the demo diff, which the eval does not run. The verifier refutes nothing in the committed data.
 - The one finding dropped in the eval ("Redundant intermediate variable", low severity, one vote, const-table case) was upheld at 0.90. The keep rule dropped it, not the verifier.
 - So the precision change from 43% to 50% comes from the keep rule. The README says the verifier "refuted the injection flag on the constant-table case" and that "the gain comes from the verifier's refutations". Neither holds for these fixtures.
-- The report prints dropped findings under "Dropped by the verifier", whatever dropped them.
+- At the time of this measurement the report printed dropped findings under "Dropped by the verifier", whatever dropped them. Task 5 replaced that with one section per reason.
 - The threshold sweep (0.5, 0.6, 0.7) sits below the lowest recorded confidence (0.72). It is flat by construction and says nothing about the threshold.
 
 ### 1.3 The cost line is not API usage
@@ -202,7 +202,7 @@ export interface EvalResult {
 | Eval | scoreboard equals baseline | n/a | any case not `success`, or numbers differ from baseline: test fails | n/a |
 | Scheduler | all nodes terminal | n/a | cycle or missing parent throws | unit-tested, not reachable from the pipeline (decision 9) |
 
-Retries, timeouts and idempotency are unchanged by this plan: schema-validation retries stay at 2, transport retries stay with the SDK (4), a refusal is not retried, and replay mode makes no network call. No timeout is added (out of scope). `FatalProviderError` is thrown only by the replay provider; after one is caught, calls already in flight finish and nothing is written.
+Retries, timeouts and idempotency are unchanged by this plan: schema-validation retries stay at 2, transport retries stay with the SDK (4), a refusal is not retried, and replay mode makes no network call. No timeout is added (out of scope). `FatalProviderError` is thrown only by the replay provider. After one is caught, every node still pending in that phase still starts (in replay that costs nothing, since no call leaves the machine), no later phase runs, and nothing is written.
 
 ## 6. Tasks
 
@@ -454,15 +454,27 @@ A and B go together: any prompt or schema change orphans the fixtures, so do bot
 
 ## 13. Resume state
 
-| Task | State |
-|---|---|
-| 1 | done (`53988aa`, `e8cc070`) |
-| 2 | done (`d5bc4cf`, `6d18ab6`) |
-| 3 | landed (`328c1e8`); gets one fix round for the strict `Fixture` schema and the fifth replay case (a fixture whose response lacks `usage`), before Task 4 |
-| 4 to 10 | not started |
+Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B4 have landed. `hardening` merges to `main` only as a whole, on the controller's decision.
+
+| Part | State | Commits |
+|---|---|---|
+| Tasks 1 to 10 | done | `53988aa` to `2fae3cd` (task 3 also `5f56156`, task 7 also `da40056`) |
+| Review A | two whole-branch reviews of `2fae3cd`: the pipeline, fixtures, run status and exit codes (A1), and the keep rule, votes, issue identity, eval, report text and README (A2). Every Critical and Important finding was replayed, confirmed and ruled | none |
+| B1, the coverage seam | done: one enumeration of reviewable hunks, repeated paths and refused hunks listed as coverage gaps, a diff with nothing to review is `failed` | `f2c064d` to `9708593` |
+| B2, replay, CLI and exit codes | done: a fixture must hash to its own file name, exit 4 and the trace warning, the eval exits 1 on a case that is not `success` | `47496de` to `001568f` |
+| B3, votes, same issue, report text | done: a refuted finding does not vote, titles are compared in any script, a group needs every member, untrusted text cannot reshape the report, the program prints no em dash | `133766d` to `e62af8e` |
+| B4, README, comments and pins | done: the README demo and eval blocks are compared with the program's output, README claims are corrected or pinned, the mutation script counts a kill only when a test fails | `f494c44` to `b477248`, then this plan edit |
+
+Deferred, with an owner and a slot. The owner is the controller. The slot is the recording plan for decisions A, B and C (section 11), written when this branch merges; each item is a named task there.
+
+- A hunk whose body ends short of, or runs past, its header counts is reviewed as parsed and the run can be `success`. The first task of the recording plan corrects the three committed headers (the demo and two eval cases), re-records, switches the refusal on, adds its mutation row and rules on the format-patch trailer. The same task designs a second refusal for lines that follow a hunk whose counts are used up behind a blank line, and for a cut-short hunk followed by blank separator lines. `tests/integration/coverage.test.ts` pins today's result for both.
+- A node that made no model call traces as `replay` under a live provider, the status rule keys on string tags, and a trace does not say why a run failed. Slot: the trace provenance task.
+- A fixture recorded with `stopReason` `refusal` or `max_tokens` is served as a normal answer. Slot: the recorder task; the recorder must refuse to write one.
+- A group's vote count and kept-by reasons are those of its first finding. Slot: the `category` identity task, where grouping is redesigned (decision B).
+- An empty pooled aggregate prints 100%, 100% and 0%. Slot: the dataset task.
+
+Not changed on this branch, and listed in the final report: dead code that predates it, and a few small items from review A.
 
 This plan was reviewed twice by an independent reader. The first review's findings are folded in above: the CLI provider seam (decision 13), the wider `failed` rule and refused plan items (decisions 3 and 6), the reversal of title-gated votes (decision 8), the fixed row accounting for the mutation table, and the README region check (decision 11). The second review's findings are folded in too: the eval verdict count (7), the order-independent duplicate rule, the demo pin test, the strict fixture schema, the exit-code carve-out, and the row retargets.
 
-`hardening` merges to `main` only as a whole, after Task 10; no task is pushed alone. Until then the README block's "Verifier impact (gain)" label contradicts the prose under it.
-
-Next step: the Task 3 fix round on branch `hardening`, then Task 4.
+Next step: the controller's merge decision, then the recording plan.
