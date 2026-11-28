@@ -1,14 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { Glob } from "bun";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
+import { TIERS } from "../../src/adapters/llm/tier-config.ts";
 import { loadCases, main as evalMain, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
+import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
+import { runReview } from "../../src/domain/orchestrator.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
 import { runEval, type EvalResult } from "../../src/eval/run-eval.ts";
 import { renderEvalTable } from "../../src/render/eval-table.ts";
 
 const README = "README.md";
+const loadDiff = (path: string) => parseDiff(readFileSync(path, "utf8"));
 const BASELINE = "eval/baseline.json";
 
 function lines(text: string): string[] {
@@ -150,5 +155,93 @@ describe("README claims about the committed data", () => {
     const row = result.withoutVerifier;
     expect({ raw, afterDedupe: row.tp + row.fp + row.dup }).toEqual({ raw: 10, afterDedupe: 7 });
     expect(readFileSync(README, "utf8")).toContain("the reviewers returned 10 findings and the dedupe left 7");
+  });
+
+  const readmeText = (): string => readFileSync(README, "utf8");
+  const tick = () => {
+    let t = 0;
+    return { now: () => (t += 1) };
+  };
+
+  test("the verifier upheld all 7 findings and refuted none, so its row equals the first row (Reading the scoreboard)", () => {
+    const b = readBaseline();
+    expect(b.verdicts).toEqual({ upheld: 7, refuted: 0, unverified: 0 });
+    expect(b.verifierOnly).toEqual(b.withoutVerifier);
+    expect(b.withoutVerifier.findings).toBe(7);
+    const text = readmeText();
+    for (const sentence of ["the verifier refutes nothing", "upheld every recorded finding and refuted none", "On these seven findings"]) expect(text).toContain(sentence);
+  });
+
+  test("recall is 100% in all three rows and the dataset has three single-defect cases and two clean ones", () => {
+    const b = readBaseline();
+    expect([b.withoutVerifier.recall, b.verifierOnly.recall, b.withVerifier.recall]).toEqual([1, 1, 1]);
+    const kinds = loadCases("eval/dataset").map((c) => [c.name, c.truth.kind === "defect" ? c.truth.defects.length : 0]);
+    expect(kinds).toEqual([["coerced-id-sql", 0], ["const-table-sql", 0], ["n-plus-one", 1], ["null-deref", 1], ["sql-injection", 1]]);
+  });
+
+  test("the one finding the keep rule dropped is a low-severity 'Redundant intermediate variable' note with one vote, upheld (Reading the scoreboard)", async () => {
+    const b = readBaseline();
+    expect(b.perCase.reduce((n, c) => n + c.total - c.kept, 0)).toBe(1);
+    const c = loadCases("eval/dataset").find((x) => x.name === "const-table-sql")!;
+    const { report } = await runReview(c.diff, { provider: new ReplayProvider("fixtures/llm"), cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, runId: "readme-claims", clock: tick() });
+    expect(report.droppedFindings.map((f) => [f.title.startsWith("Redundant intermediate variable"), f.severity, f.reviewerVotes, f.droppedBy, f.verdict.outcome])).toEqual([[true, "low", 1, "keep-rule", "upheld"]]);
+    expect(readmeText()).toContain('low-severity "Redundant intermediate variable" note on the constant-table case, with one vote');
+  });
+
+  test("the sweep has four thresholds, each stricter one raises precision, and the last costs recall (Reading the scoreboard)", () => {
+    const sweep = readBaseline().sensitivity;
+    expect(sweep.map((s) => s.threshold)).toEqual([0.6, 0.75, 0.85, 0.95]);
+    for (let i = 1; i < sweep.length; i++) expect(sweep[i]!.score.precision).toBeGreaterThan(sweep[i - 1]!.score.precision);
+    expect(sweep[3]!.score.recall).toBeLessThan(sweep[0]!.score.recall);
+    expect(sweep.slice(0, 3).map((s) => s.score.recall)).toEqual([1, 1, 1]);
+  });
+
+  test("the model ids and the recording date in the README are the code's and the fixtures'", () => {
+    const text = readmeText();
+    const short = (m: string) => m.replace(/^claude-/, "");
+    expect(TIERS.planner.model).toBe(TIERS.verifier.model);
+    expect(text).toContain(`Pinned IDs as of June 2026: \`${TIERS.planner.model}\`, \`${TIERS.reviewer.model}\``);
+    expect(text).toContain(`(${short(TIERS.planner.model)} for planner and verifier, ${short(TIERS.reviewer.model)} for reviewers) on 2026-06-18`);
+    expect(text).toContain("planner: " + TIERS.planner.model + " · reviewer: " + TIERS.reviewer.model + " · verifier: " + TIERS.verifier.model);
+    const fixtures = readdirSync("fixtures/llm").map((f) => JSON.parse(readFileSync(`fixtures/llm/${f}`, "utf8")) as { request: { model: string }; response: { model: string; recordedAt: string; usage: { inputTokens: number } } });
+    for (const f of fixtures) {
+      expect({ model: f.response.model, same: f.request.model === f.response.model, date: f.response.recordedAt.slice(0, 10) }).toEqual({ model: f.request.model, same: true, date: "2026-06-18" });
+      expect([TIERS.planner.model, TIERS.reviewer.model]).toContain(f.request.model);
+      if (f.request.model === TIERS.reviewer.model) expect(f.response.usage.inputTokens).toBe(3);
+    }
+  });
+
+  test("the demo trace holds one planner, two reviewers, three verifiers and one aggregator, and the aggregator has no model or tokens", async () => {
+    const demo = loadDiff("examples/demo.diff");
+    const { trace } = await runReview(demo, { provider: new ReplayProvider("fixtures/llm"), cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, runId: "readme-claims", clock: tick() });
+    const of = (type: string) => trace.filter((r) => r.type === type);
+    expect(["planner", "reviewer", "verifier", "aggregator"].map((t) => of(t).length)).toEqual([1, 2, 3, 1]);
+    expect(of("reviewer").map((r) => r.concern).sort()).toEqual(["correctness", "security"]);
+    expect([of("aggregator")[0]!.model, of("aggregator")[0]!.tokens]).toEqual([null, null]);
+  });
+
+  test("the README names the Bun version package.json requires", () => {
+    const engines = (JSON.parse(readFileSync("package.json", "utf8")) as { engines: { bun: string } }).engines.bun;
+    expect(engines).toBe(">=1.4.0");
+    expect(readmeText()).toContain("Needs Bun 1.4.0 or newer.");
+  });
+
+  test("CI configures no secret, and the replay path has no network client (What it does, 1)", () => {
+    const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+    expect(ci).not.toMatch(/\$\{\{\s*secrets\./);
+    expect(ci).not.toMatch(/^\s*ANTHROPIC_API_KEY\s*:/m);
+    for (const file of ["replay-provider", "fixture-store", "resolve", "request-hash"]) {
+      const text = readFileSync(`src/adapters/llm/${file}.ts`, "utf8");
+      expect({ file, network: /@anthropic-ai\/sdk|anthropic-provider|\bfetch\s*\(|node:https?|node:net/.test(text) }).toEqual({ file, network: false });
+    }
+  });
+
+  test("only the report's cost line is priced (Model tiering)", () => {
+    const users = [...new Glob("src/**/*.ts").scanSync(".")]
+      .filter((f) => /\busdFor\b|\bPRICING\b/.test(readFileSync(f, "utf8")))
+      .map((f) => f.split("\\").join("/"))
+      .sort();
+    expect(users).toEqual(["src/domain/agents/pricing.ts", "src/domain/orchestrator.ts"]);
+    expect(readmeText()).toContain("Pricing is approximate and feeds only the report's cost line.");
   });
 });

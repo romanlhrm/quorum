@@ -83,3 +83,10 @@ describe("sameIssue compares titles in any script (A2-I12)", () => {
     expect(sameIssue(issue("कुम", 3, 3), issue("किम", 3, 3))).toBe(false);
   });
 });
+
+describe("the title prefix rule is not transitive (README Limitations)", () => {
+  test("'SQL' matches 'SQL injection' and 'SQL error', which do not match each other", () => {
+    const [a, b, c] = [issue("SQL", 3, 3), issue("SQL injection", 3, 3), issue("SQL error", 3, 3)] as const;
+    expect([sameIssue(a, b), sameIssue(a, c), sameIssue(b, c)]).toEqual([true, true, false]);
+  });
+});

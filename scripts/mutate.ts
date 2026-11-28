@@ -194,6 +194,7 @@ const MUTS: M[] = [
   { id: "drop-line-hides-outcome", file: "src/render/report-markdown.ts", find: ": ${f.verdict.outcome} (${f.verdict.verifierConfidence.toFixed(2)}): ", replace: ": (${f.verdict.verifierConfidence.toFixed(2)}): " },
   { id: "drop-line-hides-reasoning", file: "src/render/report-markdown.ts", find: "): ${inline(f.verdict.reasoning)}`);", replace: ")`);" },
   { id: "count-line-always-grouped", file: "src/render/report-markdown.ts", find: "groups.length === report.findings.length", replace: "false" },
+  { id: "eval-table-label-says-raw", file: "src/render/eval-table.ts", find: "reviewers, after same-lens dedupe (no verifier)", replace: "reviewers only (no verifier)" },
   { id: "header-reason-not-shown", file: "src/render/report-markdown.ts", find: "      ? reason\n      : `Reviewed", replace: "      ? \"nothing\"\n      : `Reviewed" },
 ];
 

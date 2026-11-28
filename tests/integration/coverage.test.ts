@@ -282,6 +282,12 @@ describe("coverage: the deferred half of I5", () => {
     }
   });
 
+  test("deferred to the recording plan: exactly three committed diffs have a header that disagrees with their body (README Limitations)", () => {
+    const files = ["examples/demo.diff", "eval/dataset/coerced-id-sql.diff", "eval/dataset/const-table-sql.diff", "eval/dataset/n-plus-one.diff", "eval/dataset/null-deref.diff", "eval/dataset/sql-injection.diff"];
+    const wrong = files.filter((f) => parseDiff(readFileSync(f, "utf8")).files.some((x) => x.hunks.some((h) => !h.matchesHeader)));
+    expect(wrong).toEqual(["examples/demo.diff", "eval/dataset/coerced-id-sql.diff", "eval/dataset/const-table-sql.diff"]);
+  });
+
   test("deferred to the recording plan (C1-I-N1): lines after the header's counts are used up, behind a blank line, are dropped with no trace", async () => {
     const raw = L("diff --git a/x.ts b/x.ts", "--- a/x.ts", "+++ b/x.ts", "@@ -1,3 +1,3 @@", " a", "-b", "+B", " c", "", "-d", "+eval(c)");
     // The counts are used up after " c", so the header refusal would not catch this hunk: matchesHeader is true.

@@ -131,6 +131,15 @@ describe("matchFindings", () => {
       expect([s.tp, s.fp, s.dup]).toEqual([1, 1, 0]);
     });
 
+    test("a same-titled finding within the tolerance of a matched one, but not overlapping it, is a false positive (README Limitations)", () => {
+      // The defect is on line 10. The first finding (line 7) matches it within the tolerance; the second (line 10) does not overlap the first.
+      const near = fl("security", 7, 7, "a.ts", "SQL injection");
+      const twin = fl("correctness", 10, 10, "a.ts", "SQL injection");
+      const r = matchFindings([near, twin], injection, tolerance);
+      expect(r.matched.map((m) => m.finding)).toEqual([near]);
+      expect([r.falsePositives, r.duplicates]).toEqual([[twin], []]);
+    });
+
     test("a repeat of an earlier unmatched finding in a defect case is a duplicate", () => {
       const r = matchFindings([fl("performance", 50, 50, "a.ts", "Slow loop"), fl("security", 50, 50, "a.ts", "Slow loop")], injection, tolerance);
       expect(r.falsePositives).toHaveLength(1);

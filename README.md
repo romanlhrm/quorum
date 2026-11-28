@@ -1,6 +1,6 @@
 # quorum
 
-A multi-agent code-review engine. A planner splits a diff into a set of review tasks, specialist reviewers run in parallel, and a separate verifier tries to refute every finding before it reaches the report. It runs offline and deterministically with no API key, so `git clone && bun install && bun test` works in under a minute.
+A multi-agent code-review engine. A planner splits a diff into a set of review tasks, specialist reviewers run in parallel, and a separate verifier tries to refute every finding before it reaches the report. It runs offline and deterministically with no API key, so `git clone && bun install && bun test` works.
 
 ```
 diff ─► planner ─► reviewers (parallel, per-concern) ─► verifier (isolated, per-finding) ─► aggregator ─► report + JSONL trace
@@ -23,6 +23,8 @@ It implements one pattern (planner, reviewers, verifier) and puts the work into 
 
 ## Quickstart (offline, no key)
 
+Needs Bun 1.4.0 or newer.
+
 ```bash
 bun install
 bun test                       # full suite, no API key needed
@@ -32,11 +34,17 @@ bun run review examples/demo.diff   # replays the committed example; your own di
 bun run eval                        # scored eval over the dataset (offline)
 ```
 
-`bun run review` prints a Markdown report to stdout, a readable execution trace to stderr, and writes a JSONL trace to `runs/<runId>.jsonl`.
+`bun run review` prints a Markdown report to stdout, a readable execution trace to stderr, and writes a JSONL trace to `runs/<runId>.jsonl`. The report is printed before the trace file is written. If the trace file cannot be written, one warning line goes to stderr and the exit code does not change.
+
+### Exit codes
+
+`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when nothing was reviewed (a `failed` run, or a diff with no file to review), 2 on a usage error (no file, an unreadable file, an unknown `PROVIDER`), 3 when a fixture does not match this code (a replay miss), and 4 on an unexpected internal error (one line on stderr, no stack trace).
+
+`bun run eval` exits 0 when every case is `success`. It exits 1 when a case is not: the table is still printed, and `--write-baseline` writes nothing. It exits 2 on a usage error (an unknown argument, an unknown `PROVIDER`, an unreadable dataset, a baseline path that cannot be written), and 3 and 4 as above.
 
 ### Example: `bun run review examples/demo.diff`
 
-The demo diff adds a SQL-injection-prone query, a possible null dereference, and a line that looks suspicious but is fine. This is the real output from the committed fixtures (recorded from live models, see Provenance). Long lines are cut with ` ...`. `bun test` checks that every line below is the start of a line the program prints, in order.
+The demo diff adds a SQL-injection-prone query and a possible null dereference. This is the real output from the committed fixtures (recorded from live models, see Provenance). Long lines are cut with ` ...`. `bun test` compares the block with the program's output line for line: the same number of lines, and a line may end early only with a trailing ` ...`. Heading, status and `_Kept by` lines are exact.
 
 <!-- demo:start -->
 ```
@@ -73,7 +81,7 @@ planner: claude-opus-4-8 · reviewer: claude-sonnet-4-6 · verifier: claude-opus
 ```
 <!-- demo:end -->
 
-The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. Neither reviewer flagged the harmless `items.map(...)` line. The trace holds one planner, two reviewers, three verifiers and one aggregator. The aggregator makes no model call, so its record has no model or token count. Token counts in these fixtures are not per-request API usage, so the cost line shows the cost model working, not a real cost. In replay the report's latency is read from a counter clock, so it counts clock ticks, not time.
+The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. The trace holds one planner, two reviewers, three verifiers and one aggregator. The aggregator makes no model call, so its record has no model or token count. The cost line prices the token counts stored in the fixtures. Every reviewer fixture stores 3 input tokens, so it is not a real cost. In replay the report's latency is read from a counter clock, so it counts clock ticks, not time.
 
 ## Architecture: ports and adapters
 
@@ -100,9 +108,10 @@ src/
 
 - Each request is hashed with `sha256` over `{model, effort, maxTokens, system, user, schemaJson}`. Keys are sorted recursively, newlines are normalised to LF, and nothing volatile goes into the key.
 - `record` mode writes `fixtures/llm/<hash>.json`. `replay` mode (the default) reads it or throws on a miss. The replay provider has no Anthropic client, so it cannot reach the network in CI.
+- A fixture ends the run too (exit 3) when its stored request does not hash to its file name, or when its shape is wrong at any level (an extra key, negative or fractional usage, a negative latency).
 - A dependency bump that re-serialises schemas (Zod, for example) changes the hash and invalidates fixtures. Re-record after such bumps.
 
-Full run-level reproducibility holds in replay mode. With a live model, nodes are pure over their inputs and only commit output on success, so retrying a node is safe, but model output will differ between runs.
+Full run-level reproducibility holds in replay mode. With a live model, output will differ between runs.
 
 ## The eval
 
@@ -147,9 +156,9 @@ Verifier verdicts: 7 upheld, 0 refuted, 0 unverified
 
 The reviewers found every planted defect; recall is the same in all three rows. The dataset has one case per planted defect (an SQL injection, a null dereference, an N+1 query) and clean look-alikes: a constant table name and a `Number()`-coerced id, both concatenated into SQL but not injectable.
 
-The verifier upheld every recorded finding and refuted none, so its row is the same as the reviewers-only row. The one finding the keep rule dropped is a low-severity "Redundant intermediate variable" note on the constant-table case, with one vote. The verifier upheld it. So the whole change in precision comes from the keep rule, and this dataset does not measure what the verifier's refutations do.
+The verifier upheld every recorded finding and refuted none, so its row is the same as the first row. The one finding the keep rule dropped is a low-severity "Redundant intermediate variable" note on the constant-table case, with one vote. The verifier upheld it. So the whole change in precision comes from the keep rule, and this dataset does not measure what the verifier's refutations do.
 
-The sweep re-applies the keep rule at four thresholds. They run from below the lowest recorded verifier confidence to just below the highest, so the sweep is not flat: a stricter threshold raises precision and, at the last one, costs recall.
+On these seven findings, the sweep re-applies the keep rule at four thresholds: each stricter threshold raises precision, and the last one costs recall. This shows nothing general about the verifier's confidence.
 
 The dataset is a few hand-built cases, far too small to be a benchmark. What this repo shows is the harness; growing the dataset with real bugs from public repos is the next step.
 
@@ -168,7 +177,7 @@ bun run eval --write-baseline                       # replays the new fixtures, 
 bun run review examples/demo.diff                   # replays the demo
 ```
 
-Then copy the eval output into the README between the `eval:start` and `eval:end` markers, copy the demo output into the demo block (cut long lines with ` ...`), and run `bun test`. The tests fail until both blocks match what the program prints. The demo pin test in `tests/integration/orchestrator.test.ts` also fails if the new recording changes the demo's findings or votes.
+Then copy the eval output into the README between the `eval:start` and `eval:end` markers, copy the demo output into the demo block (cut long lines with ` ...`), and run `bun test`. The tests fail until both blocks match what the program prints. The demo pin test in `tests/integration/orchestrator.test.ts` also fails if the new recording changes the demo's findings, votes or dropped findings. Then re-read the prose around both blocks: `tests/docs/readme.test.ts` checks the facts it states about the committed data, but it does not read the wording.
 
 ## Model tiering
 
@@ -178,11 +187,16 @@ Tiering is config. The planner and verifier run on the strongest model because t
 
 - Reviewers see each hunk plus its context lines, not the whole file or repo. Generate the diff with more context (`git diff -U20`) for a wider window. Whole-file and cross-file retrieval are out of scope.
 - One diff in, one report out. One provider (Anthropic). JSONL persistence only.
-- A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file. Two different defects on the same lines can corroborate each other.
+- A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file, counting its own. A finding the verifier refuted does not vote for another finding; one the verifier failed on does. Two different defects on the same lines can corroborate each other.
+- A diff with two sections that carry hunks for one path (a type change, or `git log -p` output) has only the first of them reviewed. A later section on that path, a section with no path, and a binary section that carries a hunk are each listed under Coverage gaps, and the run is `partial`, or `failed` when nothing was reviewed.
+- A hunk is not checked against the line counts in its header. One that ends short of those counts, or runs past them, is reviewed as parsed, and the run can be `success`. In a hand-edited hunk, lines that follow the counts are dropped with no trace when a blank line comes first. Three committed diffs (the demo and two eval cases) have headers that disagree with their bodies, so refusing such hunks needs a re-record, and it is deferred until then.
 - The scoreboard's first row is not the reviewers' raw output. The dedupe that feeds it merges two findings of one concern on overlapping lines even when their titles differ. On the committed data the reviewers returned 10 findings and the dedupe left 7.
 - The eval matches a finding to a planted defect only when the file and the concern agree and the lines are within the tolerance. A real defect reported only under another concern is scored as missed, plus one false positive.
-- The report shows two findings as one issue when they share a location and their titles match after lowercasing and dropping punctuation, or one title starts with the other. The same defect under a reworded title is shown as two issues. Two different issues whose titles share an opening, on overlapping lines, are shown as one.
+- The report shows findings as one issue when they share a location and their titles match, or one title starts with the other. Titles are lower-cased, and every run of characters that are not letters, marks or digits, in any script, counts as one space. A finding joins a group only when it is the same issue as every member already in it, so a chain of overlapping findings can print as more than one issue. A group's heading shows its first finding's lines, and its vote count and kept-by reasons are that finding's. A group with an unverified member is marked, with the count of unverified members when the group has several. The same defect under a reworded title is shown as two issues. Two different issues whose titles share an opening, on overlapping lines, are shown as one.
+- The title prefix rule is not transitive: "SQL" matches "SQL injection" and "SQL error", which do not match each other. So which findings group together, or count as duplicates in the eval, can depend on the order of the list.
 - The eval uses the same test only for a finding that matched no planted defect. Such a finding counts as a duplicate, not a false positive, when it is the same issue as a matched finding or as an earlier unmatched one. So two defects on the same lines, each matched by a same-titled finding, appear as one issue in the report and as two true positives in the eval.
+- The duplicate test needs the lines to overlap, while matching a finding to a defect allows the tolerance. A same-titled finding that lies within the tolerance of a matched one but does not overlap it counts as a false positive.
+- In the per-case table, `found` counts the reviewers' findings after the same-lens dedupe, duplicates included. It can be larger than the findings the scoreboard counts.
 - A planner that selects nothing is a `success` and exits 0, and the report says so. An instruction hidden in a diff could take that route, and no eval case covers it.
 - The verifier's effect is not measured by this dataset: it upheld every recorded finding.
 - No web UI, no auto-fix, no AST or semantic analysis. Cost is estimated from token counts, not capped.
