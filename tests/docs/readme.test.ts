@@ -298,7 +298,7 @@ describe("README exit codes (C6-I1)", () => {
     const text = readFileSync(README, "utf8");
     for (const sentence of [
       "`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when the run is `failed`: the planner failed, or there was something to review (a planned task, a refused plan item, or a section listed under Coverage gaps) and no reviewer returned a result.",
-      "It also exits 1, with no report, when the diff holds no hunk at all. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none.",
+      "It also exits 1, with no report, when the diff holds no hunk at all and no line that looks like a hunk header. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: its `@@` line is listed under Coverage gaps, the run is `failed`, and it exits 1.",
       "A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0.",
       "- A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0, and the report says so.",
       "On a diff with a coverage gap, a planner that selects nothing makes the run `failed`, and it exits 1.",

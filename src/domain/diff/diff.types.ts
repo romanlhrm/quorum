@@ -43,8 +43,15 @@ export interface DiffFile {
   /** True when git reported a binary file; such files carry no hunks. */
   readonly binary: boolean;
   readonly hunks: Hunk[];
+  /**
+   * 1-based input lines inside this section the parser could not read: a line before a hunk header
+   * that is no git header line, or the line that ended a hunk while one of its counts was still open.
+   */
+  readonly unplaced: number[];
 }
 
 export interface Diff {
   readonly files: DiffFile[];
+  /** 1-based input lines outside every hunk that look like a hunk header but were not read as one (another format, an indented, quoted or coloured diff, a combined diff). */
+  readonly unplaced: number[];
 }

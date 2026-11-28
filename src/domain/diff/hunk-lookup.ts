@@ -17,6 +17,7 @@ export interface DiffGap {
 
 // A hunk whose body does not match its header counts (Hunk.matchesHeader) is still reviewed as parsed here.
 function refusal(f: DiffFile, file: string | null, repeated: boolean): string | null {
+  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) the parser could not read, first at input line ${f.unplaced[0]}`;
   if (file === null) return "no path (both sides /dev/null)";
   if (repeated) return `repeats path ${file} of an earlier section`;
   if (f.binary) return "binary section";
@@ -29,12 +30,15 @@ function refusal(f: DiffFile, file: string | null, repeated: boolean): string | 
  * hunks; a later section on that path is refused, because every reader downstream (dedupe, votes,
  * the report's `file:line`) locates a finding by file and line, which cannot tell two versions of
  * one file apart. So `(file, hunkIndex)` is unique and `hunkIndex` is the index in its section.
- * Every other hunk comes back as a gap: no path, a repeated path, or binary.
+ * Every other hunk comes back as a gap: a section with a line the parser could not read, no path,
+ * a repeated path, or binary. Lines outside every hunk that look like a hunk header but were not read as one are one gap, section 0.
  */
 export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {
   const shown: ReviewableHunk[] = [];
   const gaps: DiffGap[] = [];
   const claimed = new Set<string>();
+  const out = diff.unplaced;
+  if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) look like a hunk header but were not read as one, first at input line ${out[0]}: not reviewed` });
   diff.files.forEach((f, s) => {
     if (f.hunks.length === 0) return; // nothing to review, and no claim on the path
     const file = f.newPath ?? f.oldPath;
