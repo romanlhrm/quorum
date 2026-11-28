@@ -70,3 +70,11 @@ describe("runScheduler", () => {
     await expect(runScheduler(nodes, 4, execFrom({}))).rejects.toThrow(/cycle|deadlock/i);
   });
 });
+
+describe("runScheduler: node ids are unique", () => {
+  test("runScheduler throws on duplicate node ids", async () => {
+    const ran: string[] = [];
+    await expect(runScheduler([node("a", []), node("a", [])], 4, execFrom({}, ran))).rejects.toThrow("scheduler: duplicate node id");
+    expect(ran).toEqual([]);
+  });
+});

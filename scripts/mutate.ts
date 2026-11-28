@@ -43,7 +43,7 @@ const MUTS: M[] = [
   { id: "replay-miss-not-fatal", file: "src/adapters/llm/replay-provider.ts", find: "throw new FatalProviderError(\n        `replay miss: no fixture", replace: "throw new Error(\n        `replay miss: no fixture" },
   { id: "mode-default-live", file: "src/adapters/llm/make-provider.ts", find: '(env["PROVIDER"] ?? "replay")', replace: '(env["PROVIDER"] ?? "live")' },
   { id: "planner-keeps-unknown-hunks", file: "src/domain/agents/planner.ts", find: "    if (!known.has(`${item.file}#${item.hunkIndex}`)) {\n      refused.push({ file: item.file, hunkIndex: item.hunkIndex });\n      continue;\n    }\n", replace: "" },
-  { id: "planner-reviews-binary", file: "src/domain/agents/planner.ts", find: "    if (file.binary) continue;\n", replace: "" },
+  { id: "planner-reviews-binary", file: "src/domain/diff/hunk-lookup.ts", find: '  if (f.binary) return "binary section";\n', replace: "" },
   { id: "cli-exit-always-zero", file: "src/cli/review.ts", find: 'return report.runStatus === "failed" ? 1 : 0;', replace: "return 0;" },
   { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable files in diff (empty or binary-only)\\n");\n    return 1;', replace: "    return 0;" },
   { id: "render-group-ignores-overlap", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
@@ -61,9 +61,8 @@ const MUTS: M[] = [
   { id: "fixture-outer-not-strict", file: "src/adapters/llm/fixture-store.ts", find: "  })\n  .strict();", replace: "  });" },
   { id: "fixture-input-tokens-any-number", file: "src/adapters/llm/fixture-store.ts", find: "inputTokens: z.number().int().min(0)", replace: "inputTokens: z.number()" },
   { id: "fixture-output-tokens-any-number", file: "src/adapters/llm/fixture-store.ts", find: "outputTokens: z.number().int().min(0)", replace: "outputTokens: z.number()" },
-  // Dedupe reads the findings in task order, each task id once.
+  // Dedupe reads the findings in task order. (A repeated task id cannot reach it: plan() plans each id once.)
   { id: "dedupe-completion-order", file: "src/domain/orchestrator.ts", find: "dedupeWithinConcern([...new Set(tasks.map((t) => t.id))].flatMap((id) => findingsByNode.get(id) ?? []))", replace: "dedupeWithinConcern([...findingsByNode.values()].flat())" },
-  { id: "dedupe-repeats-duplicate-ids", file: "src/domain/orchestrator.ts", find: "[...new Set(tasks.map((t) => t.id))].flatMap(", replace: "tasks.map((t) => t.id).flatMap(" },
   // The usage checks come first in both CLIs.
   { id: "cli-empty-diff-before-provider", file: "src/cli/review.ts", find: "    mode = resolveMode(env);", replace: "    if (readFileSync(file, \"utf8\").trim() === \"\") return 1;\n    mode = resolveMode(env);" },
   { id: "eval-dataset-before-provider", file: "src/cli/eval.ts", find: "  let mode: ReturnType<typeof resolveMode>;", replace: "  loadCases(env[\"DATASET_DIR\"] ?? DATASET_DIR);\n  let mode: ReturnType<typeof resolveMode>;" },

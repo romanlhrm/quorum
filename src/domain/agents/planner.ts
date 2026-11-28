@@ -1,4 +1,5 @@
 import type { Diff } from "../diff/diff.types.ts";
+import { reviewableHunks } from "../diff/hunk-lookup.ts";
 import { renderHunkWindow } from "../diff/render-hunk.ts";
 import type { LLMProvider } from "../ports/llm-provider.ts";
 import { PlannerOutput, type ReviewTask } from "../schemas/review-plan.ts";
@@ -16,15 +17,7 @@ interface EnumeratedHunk {
 }
 
 function enumerateHunks(diff: Diff): EnumeratedHunk[] {
-  const out: EnumeratedHunk[] = [];
-  for (const file of diff.files) {
-    if (file.binary) continue;
-    const path = file.newPath ?? file.oldPath ?? "(unknown)";
-    file.hunks.forEach((hunk, hunkIndex) => {
-      out.push({ file: path, hunkIndex, window: renderHunkWindow(path, hunk) });
-    });
-  }
-  return out;
+  return reviewableHunks(diff).shown.map((h) => ({ file: h.file, hunkIndex: h.hunkIndex, window: renderHunkWindow(h.file, h.hunk) }));
 }
 
 function buildPrompt(hunks: EnumeratedHunk[]): string {
@@ -66,7 +59,9 @@ export async function plan(
       continue;
     }
     for (const concern of item.concerns) {
-      tasks.push({ id: `t:${item.file}#${item.hunkIndex}:${concern}`, file: item.file, hunkIndex: item.hunkIndex, concern });
+      const id = `t:${item.file}#${item.hunkIndex}:${concern}`;
+      if (tasks.some((t) => t.id === id)) continue; // a repeated item or concern is the same task: plan it once
+      tasks.push({ id, file: item.file, hunkIndex: item.hunkIndex, concern });
     }
   }
   return { tasks, refused };

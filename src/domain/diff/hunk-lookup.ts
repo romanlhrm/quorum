@@ -1,10 +1,55 @@
 import type { Diff, DiffFile, Hunk } from "./diff.types.ts";
 
-function fileByPath(diff: Diff, path: string): DiffFile | undefined {
-  return diff.files.find((f) => (f.newPath ?? f.oldPath) === path);
+/** A hunk a reviewer can be given, under the identity the planner is shown: `(file, hunkIndex)`. */
+export interface ReviewableHunk {
+  readonly file: string;
+  readonly hunkIndex: number;
+  readonly hunk: Hunk;
 }
 
-/** The nth hunk of a file (as the planner enumerated them). */
+/** A parsed hunk no reviewer is given, named by its section (1-based) and its index in that section. */
+export interface DiffGap {
+  readonly section: number;
+  readonly hunkIndex: number;
+  readonly file: string | null;
+  readonly reason: string;
+}
+
+// A hunk whose body does not match its header counts (Hunk.matchesHeader) is still reviewed as parsed here.
+function refusal(f: DiffFile, file: string | null, repeated: boolean): string | null {
+  if (file === null) return "no path (both sides /dev/null)";
+  if (repeated) return `repeats path ${file} of an earlier section`;
+  if (f.binary) return "binary section";
+  return null;
+}
+
+/**
+ * The ONE enumeration of reviewable hunks: the planner's prompt and known set, the reviewer and
+ * verifier lookup and the CLI guard all read it. A path belongs to the first section that carries
+ * hunks; a later section on that path is refused, because every reader downstream (dedupe, votes,
+ * the report's `file:line`) locates a finding by file and line, which cannot tell two versions of
+ * one file apart. So `(file, hunkIndex)` is unique and `hunkIndex` is the index in its section.
+ * Every other hunk comes back as a gap: no path, a repeated path, or binary.
+ */
+export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {
+  const shown: ReviewableHunk[] = [];
+  const gaps: DiffGap[] = [];
+  const claimed = new Set<string>();
+  diff.files.forEach((f, s) => {
+    if (f.hunks.length === 0) return; // nothing to review, and no claim on the path
+    const file = f.newPath ?? f.oldPath;
+    const repeated = file !== null && claimed.has(file);
+    if (file !== null) claimed.add(file);
+    const why = refusal(f, file, repeated);
+    f.hunks.forEach((hunk, hunkIndex) => {
+      if (why === null) shown.push({ file: file!, hunkIndex, hunk });
+      else gaps.push({ section: s + 1, hunkIndex, file, reason: `${why} (section ${s + 1}, hunk ${hunkIndex}): not reviewed` });
+    });
+  });
+  return { shown, gaps };
+}
+
+/** The hunk the planner showed under `(path, hunkIndex)`, or undefined when it showed none. */
 export function hunkByIndex(diff: Diff, path: string, hunkIndex: number): Hunk | undefined {
-  return fileByPath(diff, path)?.hunks[hunkIndex];
+  return reviewableHunks(diff).shown.find((h) => h.file === path && h.hunkIndex === hunkIndex)?.hunk;
 }

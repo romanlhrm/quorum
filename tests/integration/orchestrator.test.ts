@@ -164,9 +164,9 @@ describe("runReview: a run that reviewed nothing is failed", () => {
     expect(report.findings.length).toBeGreaterThan(0);
   });
 
-  test("a reviewer node whose hunk is not found does not count as reviewed", async () => {
+  test("a hunkless section no longer shadows a later section on the same path: its hunk is reviewed", async () => {
     // Two file sections share one path: the first has no hunks, the second has one. The planner
-    // lists the second's hunk as (app.ts, 0), but the reviewer lookup lands on the first section.
+    // lists the second's hunk as (app.ts, 0), and the reviewer gets that hunk from the same enumeration.
     const shadowed = parseDiff(
       [
         "diff --git a/app.ts b/app.ts",
@@ -181,14 +181,14 @@ describe("runReview: a run that reviewed nothing is failed", () => {
         "+const b = 2;",
       ].join("\n"),
     );
-    const provider = scripted({ planItems: [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }] });
+    const seen: string[] = [];
+    const provider = scripted({ planItems: [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }], onRequest: (r) => r.role === "reviewer" && seen.push(r.user) });
     const { report, trace } = await runReview(shadowed, { ...deps(), provider });
-    expect(report.coverage).toEqual({ plannedTasks: 1, reviewedTasks: 0 });
-    expect(report.runStatus).toBe("failed");
-    const gaps = report.failedNodes.filter((n) => n.type === "reviewer");
-    expect(gaps).toHaveLength(1);
-    expect(gaps[0]!.reason).toBe("hunk not found");
-    expect(trace.find((r) => r.type === "reviewer")?.status).toBe("failed");
+    expect(report.coverage).toEqual({ plannedTasks: 1, reviewedTasks: 1 });
+    expect(report.runStatus).toBe("success");
+    expect(report.failedNodes).toEqual([]);
+    expect(seen[0]).toContain("const b = 2;");
+    expect(trace.find((r) => r.type === "reviewer")?.status).toBe("success");
   });
 
   test("a verifier failure alone leaves the run partial, because the reviewers did return", async () => {
