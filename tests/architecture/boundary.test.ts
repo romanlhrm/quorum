@@ -95,10 +95,11 @@ describe("one definition of why a run failed (T4-M3) and of what survives the ve
 describe("one enumeration of reviewable hunks", () => {
   const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")].filter((f) => !/[\\/](parse-diff|hunk-lookup)\.ts$/.test(f));
   // A read of a section's hunks or binary flag: property access, element access or destructuring.
-  const reads = /\.(hunks|binary)\b|\[\s*["'`](hunks|binary)["'`]\s*\]|\{[^{}]*\b(hunks|binary)\b[^{}]*\}\s*(=(?!=|>)|of\b|\)\s*=>)/;
-  // Allowed: the orchestrator's count of parsed hunks, and reads of that count from the diff summary.
+  // The destructuring branch also takes a typed parameter: `({ hunks, binary }: Diff["files"][number]) =>`.
+  const reads = /\.(hunks|binary)\b|\[\s*["'`](hunks|binary)["'`]\s*\]|\{[^{}]*\b(hunks|binary)\b[^{}]*\}\s*(:|=(?!=|>)|of\b|\)\s*=>)/;
+  // Allowed: the orchestrator's count of parsed hunks, and reads of that count from the diff summary, in those two files only.
   const allowed = (file: string, text: string): string => {
-    const t = text.split("diffSummary.hunks").join("");
+    const t = /[\\/](orchestrator|report-markdown)\.ts$/.test(file) ? text.split("diffSummary.hunks").join("") : text;
     return /[\\/]orchestrator\.ts$/.test(file) ? t.split("(n, f) => n + f.hunks.length").join("") : t;
   };
 
@@ -116,11 +117,20 @@ describe("one enumeration of reviewable hunks", () => {
       "for (const { hunks } of diff.files) {",
       "diff.files.map(({ hunks }) => hunks)",
       'f["hunks"]',
+      'export const countShown = ({ hunks, binary }: Diff["files"][number]): number => (binary ? 0 : hunks.length);',
+      "const f = ({ hunks }: DiffFile) => hunks;",
     ];
     for (const s of second) expect({ s, caught: reads.test(s) }).toEqual({ s, caught: true });
     expect(reads.test(allowed("src/domain/orchestrator.ts", "hunks: diff.files.reduce((n, f) => n + f.hunks.length, 0),"))).toBe(false);
     expect(reads.test(allowed("src/render/report-markdown.ts", "**Hunks:** ${report.diffSummary.hunks} ·"))).toBe(false);
     expect(reads.test(allowed("src/render/report-markdown.ts", "hunks: diff.files.reduce((n, f) => n + f.hunks.length, 0),"))).toBe(true);
+    // The summary allowance holds in no other file, so an alias named diffSummary elsewhere is caught.
+    const alias = "for (const diffSummary of d.files) for (const _h of diffSummary.hunks) n++;";
+    expect(reads.test(allowed("src/domain/agents/planner.ts", alias))).toBe(true);
+    expect(reads.test(allowed("src/cli/review.ts", "const n = report.diffSummary.hunks;"))).toBe(true);
+    // Known gaps, stated: the same alias inside the two allowed files, and a reflective read behind a variable name, are not caught.
+    expect(reads.test(allowed("src/render/report-markdown.ts", alias))).toBe(false);
+    expect(reads.test(allowed("src/cli/review.ts", 'Reflect.get(f, "binary")'))).toBe(false);
   });
 
   test("only hunk-lookup.ts reads a section's binary flag or walks its hunks", () => {

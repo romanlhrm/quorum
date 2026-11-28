@@ -279,7 +279,7 @@ describe("runReview: the committed demo", () => {
   });
 });
 
-describe("runReview — fatal provider errors end the run", () => {
+describe("runReview: fatal provider errors end the run", () => {
   const fatal = (m: string) => new FatalProviderError(m);
 
   for (const role of ["planner", "reviewer", "verifier"] as const) {

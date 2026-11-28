@@ -13,7 +13,8 @@ export const PlantedDefect = z
     severity: Severity,
     note: z.string(),
   })
-  .strict();
+  .strict()
+  .refine((d) => d.lineStart <= d.lineEnd, { message: "lineStart must be <= lineEnd" });
 export type PlantedDefect = z.infer<typeof PlantedDefect>;
 
 /**

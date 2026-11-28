@@ -281,4 +281,16 @@ describe("coverage: the deferred half of I5", () => {
       expect({ name, shown: shown.length, reviewers: seen.reviewer.length, gaps: diffGaps(report), status: report.runStatus }).toEqual({ name, shown: 1, reviewers: 1, gaps: [], status: "success" });
     }
   });
+
+  test("deferred to the recording plan (C1-I-N1): lines after the header's counts are used up, behind a blank line, are dropped with no trace", async () => {
+    const raw = L("diff --git a/x.ts b/x.ts", "--- a/x.ts", "+++ b/x.ts", "@@ -1,3 +1,3 @@", " a", "-b", "+B", " c", "", "-d", "+eval(c)");
+    // The counts are used up after " c", so the header refusal would not catch this hunk: matchesHeader is true.
+    const hunk = parseDiff(raw).files[0]!.hunks[0]!;
+    expect(hunk.matchesHeader).toBe(true);
+    expect(hunk.lines.map((l) => l.content)).toEqual(["a", "b", "B", "c"]);
+    const { seen, report } = await run(raw);
+    expect(seen.reviewer).toHaveLength(1);
+    expect(seen.reviewer.some((u) => u.includes("eval(c)"))).toBe(false);
+    expect({ gaps: diffGaps(report), status: report.runStatus }).toEqual({ gaps: [], status: "success" });
+  });
 });
