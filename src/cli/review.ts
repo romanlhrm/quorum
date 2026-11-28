@@ -11,6 +11,7 @@ import type { Clock } from "../domain/ports/clock.ts";
 import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { renderReportMarkdown } from "../render/report-markdown.ts";
 import { renderTraceSummary } from "../render/trace-summary.ts";
+import { errorLabel, internalError } from "./internal-error.ts";
 
 const REPLAY_HINT =
   "Replay mode only knows the committed examples. To review your own diff run it live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run review <diff-file>";
@@ -21,14 +22,22 @@ function counterClock(): Clock {
   return { now: () => (t += 1) };
 }
 
-export async function main(
+async function run(
   argv: string[],
   env: Record<string, string | undefined>,
-  deps: { provider?: LLMProvider } = {},
+  deps: { provider?: LLMProvider },
 ): Promise<number> {
   const file = argv[0];
   if (!file) {
     process.stderr.write("usage: review <diff-file>   (PROVIDER=replay|record|live, default replay)\n");
+    return 2;
+  }
+
+  let mode: ReturnType<typeof resolveMode>;
+  try {
+    mode = resolveMode(env);
+  } catch (e) {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
     return 2;
   }
 
@@ -45,13 +54,6 @@ export async function main(
     return 1;
   }
 
-  let mode: ReturnType<typeof resolveMode>;
-  try {
-    mode = resolveMode(env);
-  } catch (e) {
-    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
-    return 2;
-  }
   const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
   const runId = `run-${createHash("sha256").update(raw, "utf8").digest("hex").slice(0, 8)}`;
   const clock = mode === "replay" ? counterClock() : systemClock;
@@ -74,14 +76,31 @@ export async function main(
   }
   const { report, trace } = outcome;
 
-  const tracePath = join("runs", `${runId}.jsonl`);
-  writeTrace(tracePath, trace);
-
+  // The report goes out before the trace file: a trace that cannot be written costs one warning line, never the review.
   process.stdout.write(renderReportMarkdown(report));
   process.stderr.write(`\n--- execution trace (${mode}) ---\n${renderTraceSummary(trace)}\n`);
-  process.stderr.write(`\ntrace written to ${tracePath}\n`);
+  const tracePath = join("runs", `${runId}.jsonl`);
+  try {
+    writeTrace(tracePath, trace);
+    process.stderr.write(`\ntrace written to ${tracePath}\n`);
+  } catch (e) {
+    process.stderr.write(`\nwarning: trace not written to ${tracePath} (${errorLabel(e)})\n`);
+  }
 
   return report.runStatus === "failed" ? 1 : 0;
+}
+
+/** Exit codes: 0 reviewed, 1 nothing reviewed, 2 usage, 3 fixtures do not match this code, 4 internal error. */
+export async function main(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  deps: { provider?: LLMProvider } = {},
+): Promise<number> {
+  try {
+    return await run(argv, env, deps);
+  } catch (e) {
+    return internalError(e);
+  }
 }
 
 if (import.meta.main) {

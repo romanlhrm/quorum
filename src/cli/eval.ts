@@ -9,6 +9,7 @@ import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provid
 import { TruthManifest } from "../domain/schemas/eval.ts";
 import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
+import { internalError } from "./internal-error.ts";
 
 const DATASET_DIR = "eval/dataset";
 const BASELINE_PATH = "eval/baseline.json";
@@ -33,17 +34,25 @@ function counterClock(): Clock {
   return { now: () => (t += 1) };
 }
 
-export async function main(
+async function run(
   argv: string[],
   env: Record<string, string | undefined>,
-  deps: { provider?: LLMProvider } = {},
+  deps: { provider?: LLMProvider },
 ): Promise<number> {
-  const cases = loadCases(env["DATASET_DIR"] ?? DATASET_DIR);
   let mode: ReturnType<typeof resolveMode>;
   try {
     mode = resolveMode(env);
   } catch (e) {
     process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    return 2;
+  }
+  const datasetDir = env["DATASET_DIR"] ?? DATASET_DIR;
+  let cases: EvalCase[];
+  try {
+    cases = loadCases(datasetDir);
+  } catch (e) {
+    const why = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").trim();
+    process.stderr.write(`cannot read the eval dataset in ${datasetDir}: ${why}\n`);
     return 2;
   }
   const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
@@ -72,6 +81,19 @@ export async function main(
   process.stdout.write(renderEvalTable(result));
   process.stderr.write(`\n${cases.length} case(s) · provider=${mode}\n`);
   return 0;
+}
+
+/** Exit codes: 0 ran, 2 usage, 3 fixtures do not match this code, 4 internal error. */
+export async function main(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  deps: { provider?: LLMProvider } = {},
+): Promise<number> {
+  try {
+    return await run(argv, env, deps);
+  } catch (e) {
+    return internalError(e);
+  }
 }
 
 if (import.meta.main) {

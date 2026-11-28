@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdtempSync,readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolve } from "node:path";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { main as evalMain } from "../../src/cli/eval.ts";
@@ -252,5 +255,114 @@ describe("eval --write-baseline", () => {
     const path = join(dir, "baseline.json");
     expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path, FIXTURES_DIR: join(dir, "none") })).toBe(3);
     expect(existsSync(path)).toBe(false);
+  });
+});
+
+describe("CLI: the usage checks come first (exit 2)", () => {
+  test("review main() returns 2 for an unknown PROVIDER even when the diff is empty", async () => {
+    const path = join(dir, "empty.diff");
+    writeFileSync(path, "");
+    expect(await reviewMain([path], { PROVIDER: "bogus" })).toBe(2);
+    expect(err).toContain("bogus");
+    expect(err).not.toContain("no reviewable files");
+  });
+
+  test("eval main() returns 2 for an unknown PROVIDER before it reads the dataset", async () => {
+    expect(await evalMain([], { PROVIDER: "bogus", DATASET_DIR: join(dir, "missing") })).toBe(2);
+    expect(err).toContain("bogus");
+    expect(out).toBe("");
+  });
+
+  test("eval main() returns 2 with one stderr line for a missing dataset directory, a dataset path that is a file, and a case whose truth file is invalid", async () => {
+    const file = join(dir, "a-file");
+    writeFileSync(file, "x");
+    const bad = join(dir, "bad");
+    mkdirSync(bad);
+    writeFileSync(join(bad, "c.diff"), "");
+    writeFileSync(join(bad, "c.truth.json"), JSON.stringify({ kind: "nope" }));
+    for (const ds of [join(dir, "missing"), file, bad]) {
+      err = "";
+      expect(await evalMain([], { DATASET_DIR: ds }), ds).toBe(2);
+      expect(err.trimEnd().split("\n"), ds).toHaveLength(1);
+      expect(err, ds).toContain("cannot read the eval dataset");
+    }
+    expect(out).toBe("");
+  });
+});
+
+describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack trace and no local path", () => {
+  const expectOneSafeLine = (): void => {
+    const lines = err.trimEnd().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith("internal error (");
+    expect(err).not.toContain(dir);
+    expect(err).not.toContain(tmpdir());
+    expect(err).not.toMatch(/^\s+at /m);
+  };
+
+  test("review main(): stdout throws while the report is written", async () => {
+    process.stdout.write = (() => {
+      throw new Error(`EPIPE: broken pipe, write ${dir}`);
+    }) as typeof process.stdout.write;
+    expect(await reviewMain(["examples/demo.diff"], {})).toBe(4);
+    expectOneSafeLine();
+  });
+
+  test("eval main(): --write-baseline into a path that is a directory", async () => {
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: dir })).toBe(4);
+    expectOneSafeLine();
+  });
+
+  test("review main(): a message that cannot name a path is shown", async () => {
+    const deps = {
+      get provider(): LLMProvider {
+        throw new TypeError("no provider today");
+      },
+    };
+    expect(await reviewMain(["examples/demo.diff"], {}, deps)).toBe(4);
+    expect(err).toBe("internal error (TypeError): no provider today\n");
+  });
+});
+
+describe("CLI: the report is written before the trace file, and a trace that cannot be written is a warning", () => {
+  const traceFor = (content: string): string => join("runs", `run-${createHash("sha256").update(content, "utf8").digest("hex").slice(0, 8)}.jsonl`);
+
+  test("review main(): when the report reaches stdout the trace file does not exist yet", async () => {
+    const content = ["diff --git a/order.ts b/order.ts", "--- a/order.ts", "+++ b/order.ts", "@@ -1 +1 @@", "-report first", "+report first, then the trace", ""].join("\n");
+    const path = join(dir, "order.diff");
+    writeFileSync(path, content);
+    const tracePath = traceFor(content);
+    rmSync(tracePath, { force: true });
+    const traceExisted: boolean[] = [];
+    process.stdout.write = ((s: string | Uint8Array) => (traceExisted.push(existsSync(tracePath)), (out += String(s)), true)) as typeof process.stdout.write;
+    try {
+      expect(await reviewMain([path], {}, { provider: plannerOnly([]) })).toBe(0);
+      expect(out).toContain("**Status:** success");
+      expect(err).toContain(`trace written to ${tracePath}`);
+      expect(traceExisted).toEqual([false]);
+      expect(existsSync(tracePath)).toBe(true);
+    } finally {
+      rmSync(tracePath, { force: true });
+    }
+  });
+
+  test("review CLI process: with `runs` taken by a file, the report is on stdout, exit 0, and stderr has one warning line", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "quorum-cli-cwd-"));
+    try {
+      writeFileSync(join(cwd, "runs"), "a file where the trace folder would go");
+      const env: Record<string, string | undefined> = { ...process.env, PROVIDER: "replay", FIXTURES_DIR: resolve("fixtures/llm") };
+      delete env["ANTHROPIC_API_KEY"];
+      const r = spawnSync(process.execPath, [resolve("src/cli/review.ts"), resolve("examples/demo.diff")], { cwd, env, encoding: "utf8", timeout: 60_000 });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("**Status:** success");
+      const warnings = r.stderr.split("\n").filter((l) => l.startsWith("warning"));
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toStartWith(`warning: trace not written to ${traceFor(readFileSync("examples/demo.diff", "utf8"))} (`);
+      expect(r.stderr).not.toContain("trace written to");
+      expect(r.stderr).not.toContain(cwd);
+      expect(r.stderr).not.toMatch(/^\s+at /m);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });
