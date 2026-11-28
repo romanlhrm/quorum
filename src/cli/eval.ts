@@ -73,17 +73,25 @@ async function run(
     throw e;
   }
 
-  if (argv.includes("--write-baseline")) {
+  // A case that did not run clean must neither pass nor become the baseline: the paid recording pass would publish a degraded run.
+  const unclean = result.perCase.filter((c) => c.runStatus !== "success");
+  const writeBaseline = argv.includes("--write-baseline");
+  if (writeBaseline && unclean.length === 0) {
     const path = env["BASELINE_PATH"] ?? BASELINE_PATH;
     writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
     process.stderr.write(`baseline written to ${path}\n`);
   }
   process.stdout.write(renderEvalTable(result));
   process.stderr.write(`\n${cases.length} case(s) · provider=${mode}\n`);
+  if (unclean.length > 0) {
+    const named = unclean.map((c) => `${c.name} (${c.runStatus})`).join(", ");
+    process.stderr.write(`not every case ran clean: ${named}${writeBaseline ? "; baseline not written" : ""}\n`);
+    return 1;
+  }
   return 0;
 }
 
-/** Exit codes: 0 ran, 2 usage, 3 fixtures do not match this code, 4 internal error. */
+/** Exit codes: 0 every case success, 1 a case not success, 2 usage, 3 fixtures do not match this code, 4 internal error. */
 export async function main(
   argv: string[],
   env: Record<string, string | undefined>,

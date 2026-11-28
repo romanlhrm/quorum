@@ -366,3 +366,45 @@ describe("CLI: the report is written before the trace file, and a trace that can
     }
   });
 });
+
+describe("eval: a case whose run is not success gives exit 1 and no baseline", () => {
+  test("every case failed: the table is printed, every case is named on stderr, exit 1, nothing written", async () => {
+    const path = join(dir, "baseline.json");
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path }, { provider: plainFailure })).toBe(1);
+    expect(existsSync(path)).toBe(false);
+    for (const name of readdirSync("eval/dataset").filter((f) => f.endsWith(".diff")).map((f) => f.slice(0, -".diff".length))) {
+      expect(out).toContain(`| ${name} |`);
+      expect(err).toContain(`${name} (failed)`);
+    }
+    expect(err).toContain("baseline not written");
+  });
+
+  test("one partial case among clean ones: exit 1, only that case is named, nothing written", async () => {
+    const ds = join(dir, "ds");
+    mkdirSync(ds);
+    const caseDiff = (file: string) => [`diff --git a/${file} b/${file}`, `--- a/${file}`, `+++ b/${file}`, "@@ -1,2 +1,2 @@", " const a = 1;", "-const b = 1;", "+const b = 2;", ""].join("\n");
+    writeFileSync(join(ds, "clean-one.diff"), caseDiff("ok.ts"));
+    writeFileSync(join(ds, "clean-one.truth.json"), JSON.stringify({ kind: "clean" }));
+    writeFileSync(join(ds, "gap-case.diff"), caseDiff("gap.ts"));
+    writeFileSync(join(ds, "gap-case.truth.json"), JSON.stringify({ kind: "clean" }));
+    // The planner selects every block it is shown; the reviewer of gap.ts cites a line outside its hunk, so that run is partial.
+    const provider: LLMProvider = {
+      async complete(req, schema) {
+        const parsed =
+          req.role === "planner"
+            ? { items: [...req.user.matchAll(/^### file="(.*)" hunkIndex=(\d+)$/gm)].map((m) => ({ file: m[1], hunkIndex: Number(m[2]), concerns: ["security"], reason: "x" })) }
+            : req.role === "reviewer"
+              ? { findings: req.user.includes("gap.ts") ? [{ lineStart: 900, lineEnd: 900, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] : [] }
+              : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    const path = join(dir, "baseline.json");
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path, DATASET_DIR: ds }, { provider })).toBe(1);
+    expect(existsSync(path)).toBe(false);
+    expect(out).toContain("| clean-one | 0 / 0 | success |");
+    expect(out).toContain("| gap-case | 0 / 0 | partial |");
+    expect(err).toContain("gap-case (partial)");
+    expect(err).not.toContain("clean-one (");
+  });
+});
