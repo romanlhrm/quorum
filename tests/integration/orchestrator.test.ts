@@ -299,3 +299,69 @@ describe("runReview — fatal provider errors end the run", () => {
     });
   }
 });
+
+describe("runReview: dedupe reads the findings in task order, not in reviewer completion order", () => {
+  const twoHunks = parseDiff(
+    [
+      "diff --git a/app.ts b/app.ts",
+      "--- a/app.ts",
+      "+++ b/app.ts",
+      "@@ -1,2 +1,2 @@",
+      " const a = 1;",
+      "-const b = 1;",
+      "+const b = 2;",
+      "@@ -10,2 +10,3 @@",
+      " const j = 9;",
+      "+const k = 10;",
+      " const l = 11;",
+    ].join("\n"),
+  );
+
+  /**
+   * One security task per hunk. Hunk 0's reviewer cites 2-11 (partly outside its hunk, kept) and hunk 1's cites 11,
+   * so the two merge. Both reviewer calls are held until both have arrived, then released one at a time:
+   * `first` finishes, its node completes (a macrotask drains every microtask), then the other one.
+   */
+  async function run(first: 0 | 1): Promise<{ verifierUsers: string[]; hunkIndexes: number[] }> {
+    const verifierUsers: string[] = [];
+    const release: Array<() => void> = [];
+    let bothArrived!: () => void;
+    const arrived = new Promise<void>((r) => (bothArrived = r));
+    const provider: LLMProvider = {
+      async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+        let parsed: unknown;
+        if (req.role === "planner") {
+          parsed = { items: [0, 1].map((hunkIndex) => ({ file: "app.ts", hunkIndex, concerns: ["security"], reason: "x" })) };
+        } else if (req.role === "reviewer") {
+          const hunk = req.user.includes("@@ -1,2 +1,2 @@") ? 0 : 1;
+          await new Promise<void>((r) => {
+            release[hunk] = r;
+            if (release.filter(Boolean).length === 2) bothArrived();
+          });
+          const finding = hunk === 0 ? { lineStart: 2, lineEnd: 11, title: "A", rationale: "from hunk 0" } : { lineStart: 11, lineEnd: 11, title: "B", rationale: "from hunk 1" };
+          parsed = { findings: [{ ...finding, severity: "high", suggestedFix: null, confidence: 0.9 }] };
+        } else {
+          verifierUsers.push(req.user);
+          parsed = { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+        }
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    const pending = runReview(twoHunks, { ...deps(), provider, concurrency: 6 });
+    await arrived;
+    release[first]!();
+    await new Promise((r) => setTimeout(r, 0));
+    release[1 - first]!();
+    const { report } = await pending;
+    return { verifierUsers, hunkIndexes: [...report.findings, ...report.droppedFindings].map((f) => f.hunkIndex) };
+  }
+
+  test("two reviewers finishing in either order give one identical verifier request, and the survivor keeps hunk 0", async () => {
+    const a = await run(0);
+    const b = await run(1);
+    expect(a.verifierUsers).toHaveLength(1);
+    expect(b.verifierUsers).toEqual(a.verifierUsers);
+    expect(a.hunkIndexes).toEqual([0]);
+    expect(b.hunkIndexes).toEqual([0]);
+  });
+});

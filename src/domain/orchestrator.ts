@@ -186,7 +186,8 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
 
   if (fatal) throw fatal;
 
-  const deduped = dedupeWithinConcern([...findingsByNode.values()].flat());
+  // Task order, not completion order: the survivor and its merged rationale go into the verifier prompt, a hash input.
+  const deduped = dedupeWithinConcern([...new Set(tasks.map((t) => t.id))].flatMap((id) => findingsByNode.get(id) ?? []));
 
   // 3. VERIFY (parallel) ----------------------------------------------------
   interface VerifierNode extends DagNode {
