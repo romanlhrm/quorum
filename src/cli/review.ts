@@ -51,13 +51,16 @@ async function run(
   }
   const diff = parseDiff(raw);
   const reviewable = reviewableHunks(diff);
-  // Nothing at all to review. A diff whose hunks are all refused goes on, so its report lists them.
-  if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {
-    // A NUL byte, or a UTF-16 byte order mark (FF FE or FE FF, which read as UTF-8 give two U+FFFD), is no UTF-8 text.
+  // A file that is UTF-16 as a whole: no hunk shown, every gap outside every section, and a NUL byte or a UTF-16 byte
+  // order mark (FF FE or FE FF, which read as UTF-8 give two U+FFFD). UTF-16 text after a UTF-8 diff gets a report.
+  if (reviewable.shown.length === 0 && reviewable.gaps.every((g) => g.section === 0)) {
     if (raw.includes("\u0000") || raw.startsWith("\u{FFFD}\u{FFFD}")) {
       process.stderr.write("no reviewable files in diff: the file is not UTF-8 text (for example UTF-16 from a shell redirect); save it as UTF-8\n");
       return 1;
     }
+  }
+  // Nothing at all to review. A diff whose hunks are all refused goes on, so its report lists them.
+  if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {
     process.stderr.write("no reviewable files in diff (empty or binary-only)\n");
     return 1;
   }

@@ -321,6 +321,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   const loneCr = (n: number, line: number): string => `${n} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${line}: not reviewed`;
   const binaryFile = (section: number): string => `binary file (section ${section}): not reviewed`;
   const cr = (...xs: string[]): string => `${xs.join("\r")}\r`;
+  const MIXED_SHOWN = ["README.md#0", "added.ts#0", "app.ts#0", "app.ts#1", "app.ts#2", "\"b/caf\\303\\251.ts\"#0", "crlf.ts#0", "deep.ts#0", "gone.ts#0", "my file.ts#0", "new.ts#0", "nonl.ts#0"];
 
   // Each row: the input, the status, the diff gaps, and the hunks the planner was shown.
   const rows: Array<[string, string, "success" | "partial" | "failed", string[], string[]]> = [
@@ -371,6 +372,10 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["git diff --word-diff-regex=. on an indented hunk: its changed line is not reviewed as context", git("git-diff-word-regex"), "failed", [unread(1, 5, 1, 0)], []],
     ["a hunk cut before its final -/+ pair holds no changed line and refuses its section (was a deferred pin's row)", L("diff --git a/c.ts b/c.ts", "--- a/c.ts", "+++ b/c.ts", "@@ -1,3 +1,3 @@", " a", " b"), "failed", [unread(1, 4, 1, 0)], []],
     ["a context-only hunk after a changed one refuses the whole section", L("diff --git a/k.ts b/k.ts", "--- a/k.ts", "+++ b/k.ts", "@@ -1 +1 @@", "-a", "+eval(k)", "@@ -9,2 +9,2 @@", " x", " y") + sec("two.ts"), "partial", [unread(1, 7, 1, 0), unread(1, 7, 1, 1)], ["two.ts#0"]],
+    // Round B10, I-1: outside every hunk, a line that holds U+0000 is text that is not UTF-8, and joins the outside gap.
+    ["real git diff output with UTF-16LE text appended (a PowerShell 5 >> redirect) lists the appended text by its first line", git("git-diff-then-utf16le-append"), "partial", [outside(20, 139)], MIXED_SHOWN],
+    ["a git section followed by UTF-16BE text lists that text by its first line", sec("one.ts") + Buffer.from(sec("two.ts"), "utf16le").swap16().toString("utf8"), "partial", [outside(6, 7)], ["one.ts#0"]],
+    ["a NUL inside a UTF-8 hunk body is reviewed (M-7)", L("diff --git a/z.ts b/z.ts", "--- a/z.ts", "+++ b/z.ts", "@@ -1 +1 @@", "-a", "+const s = \"\u0000\";"), "success", [], ["z.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {

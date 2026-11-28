@@ -9,11 +9,12 @@ const GIT_HEADER = /^(?:old mode|new mode|index|similarity index|dissimilarity i
 const HUNK_LIKE = /^(?:[\s>|]|\u001b\[[\d;]*m)*(?:@@+ -|\*{3} \d+(?:,\d+)? \*{4})/;
 
 /**
- * The one test for text outside every hunk: the line looks like a hunk header, or, cut at each carriage return the
- * trailing-CR strip left (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header.
+ * The one test for text outside every hunk: the line holds U+0000 (text that is not UTF-8, such as UTF-16 appended
+ * by a shell redirect), looks like a hunk header, or, cut at each carriage return the trailing-CR strip left
+ * (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header.
  */
 function unreadShape(line: string): boolean {
-  return line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));
+  return line.includes("\u0000") || line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));
 }
 
 /** Strip a leading `a/` or `b/` git prefix; map `/dev/null` to null. */

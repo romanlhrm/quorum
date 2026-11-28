@@ -737,6 +737,43 @@ describe("CLI: a diff file that is not UTF-8 text is named as such (round B8, op
   });
 });
 
+describe("CLI: UTF-16 text after a UTF-8 diff, and a NUL inside a hunk (round B10, I-1 and M-7)", () => {
+  const NOT_UTF8 = "no reviewable files in diff: the file is not UTF-8 text (for example UTF-16 from a shell redirect); save it as UTF-8\n";
+  /** The planner plans the given items; reviewers find nothing; verifiers uphold. */
+  const planned = (items: unknown[]): LLMProvider => ({
+    async complete(req, schema) {
+      const parsed = req.role === "planner" ? { items } : req.role === "reviewer" ? { findings: [] } : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+      return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+    },
+  });
+  const runFile = async (bytes: Buffer, provider: LLMProvider) => {
+    const path = join(dir, "b10.diff");
+    writeFileSync(path, bytes);
+    const exit = await reviewMain([path], {}, { provider });
+    const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+    if (tracePath !== undefined) rmSync(tracePath, { force: true });
+    return { exit, status: /^\*\*Status:\*\* (\w+)/m.exec(out)?.[1] ?? "-", notUtf8: err.startsWith(NOT_UTF8) };
+  };
+
+  test("real git diff output with UTF-16LE text appended prints a partial report whose gap names the first appended line", async () => {
+    const bytes = readFileSync("tests/fixtures/git/git-diff-then-utf16le-append.diff");
+    const r = await runFile(bytes, planned([{ file: "README.md", hunkIndex: 0, concerns: ["security"], reason: "x" }]));
+    expect(r).toEqual({ exit: 0, status: "partial", notUtf8: false });
+    expect(out.split("\n").filter((l) => l.startsWith("- diff ") && l.includes("first at input line 139"))).toHaveLength(1);
+  });
+
+  test("no hunk shown, a NUL, and a gap in a section: the report is printed (exit 1), not the not-UTF-8 line", async () => {
+    const refused = "diff --git a/t.ts b/t.ts\n--- a/t.ts\n+++ b/t.ts\n@@ -1,3 +1,3 @@\n a\n\tb\n-c\n+eval(c)\n";
+    const r = await runFile(Buffer.concat([Buffer.from(refused, "utf8"), Buffer.from("commit 2\r\n", "utf16le")]), planned([]));
+    expect(r).toEqual({ exit: 1, status: "failed", notUtf8: false });
+  });
+
+  test("a NUL inside a UTF-8 hunk body is reviewed: a report, exit 0 (M-7)", async () => {
+    const r = await runFile(Buffer.from("diff --git a/z.ts b/z.ts\n--- a/z.ts\n+++ b/z.ts\n@@ -1 +1 @@\n-a\n+const s = \"\u0000\";\n", "utf8"), planned([]));
+    expect(r).toEqual({ exit: 0, status: "success", notUtf8: false });
+  });
+});
+
 describe("CLI: every stderr line that can carry text from a file, an error or the environment prints no control character (D3-M1)", () => {
   // C0 but LF, DEL, C1, the Unicode line and paragraph separators, and the bidirectional controls: what oneLine removes.
   const BAD = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u{2028}\u{2029}\u{061c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/u;
