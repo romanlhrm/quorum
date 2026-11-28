@@ -204,6 +204,24 @@ describe("runEval", () => {
     expect(table).toContain("| a b c d | 1 / 1 | success |");
     for (const c of bad) expect(table.includes(String.fromCharCode(c)), `U+${c.toString(16)} is gone`).toBe(false);
   });
+
+  test("a | or a \\ in a case name is escaped, so its per-case row keeps three cells (N-2)", () => {
+    const score = { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall: 1, precision: 1, falsePositiveRate: 0 };
+    const table = renderEvalTable({
+      verdicts: { upheld: 1, refuted: 0, unverified: 0 },
+      withoutVerifier: score,
+      verifierOnly: score,
+      withVerifier: score,
+      sensitivity: [],
+      perCase: [
+        { name: "g|h", kept: 1, total: 1, runStatus: "success" },
+        { name: "a | 1 / 1 | success", kept: 0, total: 1, runStatus: "partial" },
+        { name: "k\\|l", kept: 1, total: 1, runStatus: "success" },
+      ],
+    });
+    const rows = table.slice(table.indexOf("| case | kept / found | run |")).split("\n").slice(2, -1);
+    expect(rows).toEqual(["| g\\|h | 1 / 1 | success |", "| a \\| 1 / 1 \\| success | 0 / 1 | partial |", "| k\\\\\\|l | 1 / 1 | success |"]);
+  });
 });
 
 describe("defect matching is greedy, in the order the findings are listed (D2-I1, README Limitations)", () => {

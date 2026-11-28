@@ -50,7 +50,8 @@ export function renderEvalTable(r: EvalResult): string {
   out.push("| case | kept / found | run |");
   out.push("|---|---|---|");
   for (const c of r.perCase) {
-    out.push(`| ${oneLine(c.name)} | ${c.kept} / ${c.total} | ${c.runStatus} |`);
+    // A `|` would end the cell, and a `\` right before it would escape the escape, so both get a backslash.
+    out.push(`| ${oneLine(c.name).replace(/[\\|]/g, "\\$&")} | ${c.kept} / ${c.total} | ${c.runStatus} |`);
   }
   return `${out.join("\n")}\n`;
 }
