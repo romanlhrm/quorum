@@ -36,7 +36,7 @@ bun run eval                        # scored eval over the dataset (offline)
 
 `bun run review` prints a Markdown report to stdout, a readable execution trace to stderr, and writes a JSONL trace to `runs/<runId>.jsonl`. The report is printed before the trace file is written. If the trace file cannot be written, one warning line goes to stderr and the exit code does not change.
 
-In the Markdown report, a backslash is printed before these characters outside code spans: every `<` and `[`, a `*` in a kept finding's title, a `*` or `_` in a failure reason, a gap reason or a model name, each backtick of a run that closes no code span, a backslash at the end of a field or followed only by whitespace, and a heading, quote, list, rule or fence marker at the start of a rationale or a file path. So a path such as `src/[id]/page.tsx` reads `src/\[id]/page.tsx` in the raw output.
+In the Markdown report, a backslash is printed before these characters outside code spans: every `<` and `[`, a `*` in a kept finding's title, a `*` or `_` in a failure reason, a gap reason or a model name, each backtick of a run that closes no code span, a backslash at the end of a field or followed only by whitespace, and, at the start of a rationale or of a finding's file path once leading spaces are dropped, a `#`, `>`, `+`, `-`, `*`, `_` or `~`, or the `.` or `)` after a number of one to nine digits. So a path such as `src/[id]/page.tsx` reads `src/\[id]/page.tsx` in the raw output.
 
 ### Exit codes
 
