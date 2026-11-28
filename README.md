@@ -40,14 +40,14 @@ The demo diff adds a SQL-injection-prone query, a possible null dereference, and
 
 <!-- demo:start -->
 ```
-# Code review — run `run-8102fc83`
+# Code review · run `run-8102fc83`
 
 **Status:** success · **Files:** 1 · **Hunks:** 1 · Reviewed 2 of 2 planned tasks
 **Cost:** ~$0.0843 (11366 in / 1284 out tokens) · **Latency:** 13ms
 
 ## Findings (2 issues, from 3 kept findings)
 
-### 🔴 critical — src/users.ts:11 · security + correctness
+### 🔴 critical · src/users.ts:11 · security + correctness
 
 **SQL Injection via string concatenation**
 
@@ -57,7 +57,7 @@ _Suggested fix:_ Use a parameterized query: `this.db.raw('SELECT * FROM users WH
 
 _Kept by verifier, votes>=2, high-severity · 2 vote(s) · verifier upheld (0.97) · reported by 2 reviewers, shown once_
 
-### 🟠 high — src/users.ts:15–16 · correctness
+### 🟠 high · src/users.ts:15–16 · correctness
 
 **Null/undefined dereference when cache miss returns null or undefined**
 

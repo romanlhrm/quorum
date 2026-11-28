@@ -326,4 +326,22 @@ describe("report grouping: a finding joins a group only when it is the same issu
       expect(md).not.toContain("verifier upheld");
     });
   }
+
+  test("one issue from two kept findings is '1 issue', not '1 issues' (A2-M6)", () => {
+    const md = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL injection"), at("q", "correctness", 5, 5, "SQL injection")]));
+    expect(md).toContain("## Findings (1 issue, from 2 kept findings)");
+  });
+});
+
+describe("the program prints no em dash", () => {
+  test("not in the report, its drop lines, its gap lines or the trace summary", () => {
+    const md = renderReportMarkdown(report);
+    const trace = renderTraceSummary([
+      { runId: "r", nodeId: "aggregator", type: "aggregator", parentNodeIds: [], concern: null, target: null, model: null, inputSummary: "i", outputSummary: "o", tokens: null, latencyMs: 1, attempts: 1, status: "success", error: null, startedAt: 0, endedAt: 1, providerMode: "replay" },
+    ]);
+    expect(md).toContain("## Refuted by the verifier");
+    expect(md).toContain("## Coverage gaps");
+    expect(md).not.toContain("\u{2014}");
+    expect(trace).not.toContain("\u{2014}");
+  });
 });

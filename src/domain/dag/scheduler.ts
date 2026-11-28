@@ -52,7 +52,7 @@ export async function runScheduler<N extends DagNode>(
     // blocked this pass → the remaining dependencies can never be satisfied.
     const after = readySet(nodes);
     if (after.runnable.length === 0 && after.blocked.length === 0) {
-      throw new Error("scheduler: cycle or deadlock — pending nodes with no runnable path");
+      throw new Error("scheduler: cycle or deadlock: pending nodes with no runnable path");
     }
   }
 }

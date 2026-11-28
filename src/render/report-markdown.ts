@@ -17,8 +17,62 @@ const DROP_SECTIONS: ReadonlyArray<readonly [DropReason, string]> = [
   ["keep-rule", "Upheld, below the keep rule"],
 ];
 
+/** Control characters (C0, DEL, C1) and the Unicode line and paragraph separators. */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u{2028}\u{2029}]+/gu;
+
+/** Untrusted text kept on one line: each run of control characters becomes one space, so no line break and no terminal escape is printed. */
+export function oneLine(text: string): string {
+  return text.replace(CONTROL, " ");
+}
+
+/** The index of the next run of exactly n backticks at or after `from`, or -1. */
+function closingRun(s: string, from: number, n: number): number {
+  for (let j = from; j < s.length; ) {
+    let k = j;
+    while (s[k] === "`") k++;
+    if (k - j === n) return j;
+    j = k > j ? k : j + 1;
+  }
+  return -1;
+}
+
+/**
+ * Untrusted text (from a model answer or the diff) spliced into one line of the report. Outside code spans a backslash
+ * goes before every "<" (no HTML tag or comment), every "[" (no link, image or link definition), before each backtick of
+ * a run that closes no code span (no fence, no
+ * span reaching into the next field), and before each character of `more`. A matched backtick pair (a code span) and an
+ * existing backslash escape are kept as written, so ordinary text prints unchanged.
+ */
+function inline(text: string, more = ""): string {
+  const s = oneLine(text);
+  let out = "";
+  for (let i = 0; i < s.length; ) {
+    const c = s[i]!;
+    if (c === "\\" && /[!-\/:-@[-`{-~]/.test(s[i + 1] ?? "")) {
+      out += s.slice(i, i + 2);
+      i += 2;
+    } else if (c === "`") {
+      let n = 1;
+      while (s[i + n] === "`") n++;
+      const close = closingRun(s, i + n, n);
+      out += close === -1 ? "\\`".repeat(n) : s.slice(i, close + n);
+      i = close === -1 ? i + n : close + n;
+    } else {
+      out += c === "<" || c === "[" || more.includes(c) ? `\\${c}` : c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** As `inline`, for text that starts a line: leading spaces dropped, and a leading heading, quote, list, rule or fence marker escaped. */
+function lineStart(text: string): string {
+  return inline(text).replace(/^ +/, "").replace(/^(\d{1,9})([.)])/, "$1\\$2").replace(/^[#>+\-*_~]/, "\\$&");
+}
+
 function loc(f: VerifiedFinding): string {
-  return f.lineStart === f.lineEnd ? `${f.file}:${f.lineStart}` : `${f.file}:${f.lineStart}–${f.lineEnd}`;
+  const file = lineStart(f.file); // it opens each drop line's list item
+  return f.lineStart === f.lineEnd ? `${file}:${f.lineStart}` : `${file}:${f.lineStart}–${f.lineEnd}`;
 }
 
 /**
@@ -50,8 +104,8 @@ function renderGroup(group: VerifiedFinding[]): string {
     unverified > 0
       ? `⚠️ ${group.length > 1 ? `${unverified} of ${group.length} ` : ""}unverified (verifier failed)`
       : `verifier ${best.verdict.outcome} (${best.verdict.verifierConfidence.toFixed(2)})`;
-  const parts = [`### ${emoji} ${f.severity} — ${loc(f)} · ${concerns}`, "", `**${f.title}**`, "", f.rationale];
-  if (f.suggestedFix) parts.push("", `_Suggested fix:_ ${f.suggestedFix}`);
+  const parts = [`### ${emoji} ${f.severity} · ${loc(f)} · ${concerns}`, "", `**${inline(f.title, "*").trim() || "(no title)"}**`, "", lineStart(f.rationale)];
+  if (f.suggestedFix) parts.push("", `_Suggested fix:_ ${inline(f.suggestedFix)}`);
   const merged = group.length > 1 ? ` · reported by ${group.length} reviewers, shown once` : "";
   parts.push("", `_Kept by ${f.keptBy.join(", ")} · ${f.reviewerVotes} vote(s) · ${flags}${merged}_`);
   return parts.join("\n");
@@ -60,13 +114,13 @@ function renderGroup(group: VerifiedFinding[]): string {
 /** Render a review report as human-facing Markdown. Pure. */
 export function renderReportMarkdown(report: ReviewReport): string {
   const failed = report.runStatus === "failed";
-  const reason = failed ? (failureReason(report.failedNodes, report.coverage) ?? "") : "";
+  const reason = failed ? inline(failureReason(report.failedNodes, report.coverage) ?? "") : "";
   const reviewed =
     failed && report.coverage.plannedTasks === 0
       ? reason
       : `Reviewed ${report.coverage.reviewedTasks} of ${report.coverage.plannedTasks} planned tasks`;
   const out: string[] = [];
-  out.push(`# Code review — run \`${report.runId}\``, "");
+  out.push(`# Code review · run \`${report.runId}\``, "");
   out.push(`**Status:** ${report.runStatus} · **Files:** ${report.diffSummary.files} · **Hunks:** ${report.diffSummary.hunks} · ${reviewed}`);
   out.push(
     `**Cost:** ~$${report.cost.usd.toFixed(4)} (${report.cost.inputTokens} in / ${report.cost.outputTokens} out tokens) · **Latency:** ${report.latencyMs}ms`,
@@ -77,7 +131,7 @@ export function renderReportMarkdown(report: ReviewReport): string {
   const count =
     groups.length === report.findings.length
       ? `${report.findings.length} kept`
-      : `${groups.length} issues, from ${report.findings.length} kept findings`;
+      : `${groups.length} ${groups.length === 1 ? "issue" : "issues"}, from ${report.findings.length} kept findings`;
   out.push(`## Findings (${count})`);
   if (failed) out.push("", "_Nothing was reviewed._", "", `Reason: ${reason}`);
   else if (report.coverage.plannedTasks === 0) out.push("", "_The planner selected nothing for review._");
@@ -89,14 +143,14 @@ export function renderReportMarkdown(report: ReviewReport): string {
     if (dropped.length === 0) continue;
     out.push("", `## ${heading} (${dropped.length})`, "");
     for (const f of dropped) {
-      out.push(`- ${loc(f)} · ${f.concern} — “${f.title}” — ${f.verdict.outcome} (${f.verdict.verifierConfidence.toFixed(2)}): ${f.verdict.reasoning}`);
+      out.push(`- ${loc(f)} · ${f.concern}: “${inline(f.title)}”: ${f.verdict.outcome} (${f.verdict.verifierConfidence.toFixed(2)}): ${inline(f.verdict.reasoning)}`);
     }
   }
 
   if (report.failedNodes.length > 0) {
     out.push("", `## Coverage gaps (${report.failedNodes.length})`, "");
     for (const n of report.failedNodes) {
-      out.push(`- ${n.type}${n.concern ? ` (${n.concern})` : ""}${n.file ? ` on ${n.file}` : ""} — ${n.reason}`);
+      out.push(`- ${n.type}${n.concern ? ` (${n.concern})` : ""}${n.file ? ` on ${inline(n.file)}` : ""} · ${inline(n.reason)}`);
     }
   }
 

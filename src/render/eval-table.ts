@@ -1,8 +1,13 @@
 import type { EvalResult } from "../eval/run-eval.ts";
 import type { AggregateScore } from "../eval/scorer.ts";
 
+/** A rate as the whole percent the table prints; the impact labels compare these same values. */
+function whole(n: number): number {
+  return Number((n * 100).toFixed(0));
+}
+
 function pct(n: number): string {
-  return `${(n * 100).toFixed(0)}%`;
+  return `${whole(n)}%`;
 }
 
 function row(label: string, s: AggregateScore): string {
@@ -22,8 +27,8 @@ export function renderEvalTable(r: EvalResult): string {
   out.push(`Verifier verdicts: ${r.verdicts.upheld} upheld, ${r.verdicts.refuted} refuted, ${r.verdicts.unverified} unverified`);
   out.push("");
   const step = (from: AggregateScore, to: AggregateScore): string => {
-    const dp = to.precision - from.precision;
-    const dr = to.recall - from.recall;
+    const dp = whole(to.precision) - whole(from.precision);
+    const dr = whole(to.recall) - whole(from.recall);
     const pLabel = dp > 0 ? "gain" : dp < 0 ? "loss" : "no change";
     const rLabel = dr < 0 ? "cost" : dr > 0 ? "gain" : "no cost";
     return `precision ${pct(from.precision)} → ${pct(to.precision)} (${pLabel}), recall ${pct(from.recall)} → ${pct(to.recall)} (${rLabel})`;

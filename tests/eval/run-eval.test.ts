@@ -161,4 +161,17 @@ describe("runEval", () => {
     expect(table).toContain("| TP | FP | dup | missed |");
     expect(table).toContain("Verifier verdicts: 1 upheld, 1 refuted, 0 unverified");
   });
+
+  test("the impact label reads the rounded values the line prints: 43% to 43% is no change (A2-M13)", () => {
+    const score = (precision: number, recall: number) => ({ defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall, precision, falsePositiveRate: 0 });
+    const table = renderEvalTable({
+      verdicts: { upheld: 1, refuted: 0, unverified: 0 },
+      withoutVerifier: score(0.43, 0.996),
+      verifierOnly: score(0.434, 0.999),
+      withVerifier: score(0.434, 0.999),
+      sensitivity: [],
+      perCase: [],
+    });
+    expect(table).toContain("verifier: precision 43% → 43% (no change), recall 100% → 100% (no cost)");
+  });
 });
