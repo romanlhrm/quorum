@@ -318,6 +318,8 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   const ESC = "\u001b";
   const unifiedSvn = L("Index: s.ts", "===================================================================", "--- s.ts\t(revision 1)", "+++ s.ts\t(working copy)", "@@ -1,2 +1,2 @@", " a", "-b", "+eval(s)");
   const hgPlain = L("diff -r 1a2b3c4d5e6f h.ts", "--- a/h.ts\tThu Jan 01 00:00:00 1970 +0000", "+++ b/h.ts\tThu Jan 01 00:00:00 1970 +0000", "@@ -1,2 +1,2 @@", " a", "-b", "+eval(h)");
+  const crSection = (f: string): string => `${[`diff --git a/${f} b/${f}`, `--- a/${f}`, `+++ b/${f}`, "@@ -1,1 +1,1 @@", "-a", `+eval(${f.slice(0, -3)})`].join("\r")}\r`;
+  const loneCr = (n: number, line: number): string => `${n} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${line}: not reviewed`;
 
   // Each row: the input, the status, the diff gaps, and the hunks the planner was shown.
   const rows: Array<[string, string, "success" | "partial" | "failed", string[], string[]]> = [
@@ -345,6 +347,11 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a word diff line in an add-only hunk refuses the section", L("diff --git a/n.ts b/n.ts", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,2 @@", "{+eval(n)+}", "+b") + sec("two.ts"), "partial", [unread(1, 5, 1, 0)], ["two.ts#0"]],
     ["a blank line between two hunks of a section is not an unread line", L("diff --git a/b.ts b/b.ts", "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-a", "+b", "", "@@ -5 +5 @@", "-c", "+eval(b)"), "success", [], ["b.ts#0", "b.ts#1"]],
     ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [unread(7, 6, 1, 0), unread(7, 6, 1, 1), unread(1, 26, 2, 0), unread(1, 46, 7, 0)], []],
+    // Round B8, open item 3: a section whose lines end in a lone CR sits whole inside its diff --git line.
+    ["a section whose lines end in a lone carriage return, after an LF section, is listed by its diff --git line", sec("one.ts") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
+    ["a file whose lines all end in a lone carriage return is listed by its first line", crSection("one.ts"), "failed", [loneCr(1, 1)], []],
+    ["a lone-CR section after an LF section that ends in CRLF is listed too", sec("one.ts").replaceAll("\n", "\r\n") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
+    ["a hunk-header-shaped line outside every hunk and a lone-CR section are two gaps", git("diff-u") + sec("one.ts") + crSection("two.ts"), "partial", [outside(1, 3), loneCr(1, 14)], ["one.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
@@ -352,6 +359,12 @@ describe("coverage: text the parser could not read (design review 2)", () => {
       expect({ status: report.runStatus, gaps: diffGaps(report), shown: shown.map((b) => b.label) }).toEqual({ status, gaps, shown: shownLabels });
     });
   }
+
+  test("the two input-level gaps (hunk-header-shaped lines, lone-CR sections) have distinct node ids", async () => {
+    const { report } = await run(git("diff-u") + sec("one.ts") + crSection("two.ts"));
+    const ids = report.failedNodes.filter((n) => n.type === "diff").map((n) => n.nodeId);
+    expect(ids).toEqual(["diff:0#0", "diff:0#1"]);
+  });
 
   test("git log -p --cc: the merge's combined hunk, read into no section, is listed by its line", async () => {
     const { report } = await run(git("git-log-p-cc"));

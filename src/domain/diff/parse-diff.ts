@@ -25,6 +25,7 @@ export function parseDiff(raw: string): Diff {
   if (lines.at(-1) === "") lines.pop(); // the "" after a final newline is not a line of the diff
   const files: DiffFile[] = [];
   const unplaced: number[] = [];
+  const loneCr: number[] = [];
 
   let i = 0;
   while (i < lines.length) {
@@ -33,13 +34,15 @@ export function parseDiff(raw: string): Diff {
       i++;
       continue;
     }
+    // A CR left after the trailing-CR strip: this section's lines end in a lone CR, so all of it is this one line.
+    if (lines[i]!.includes("\r")) loneCr.push(i + 1);
     const { file, next, outside } = parseFile(lines, i);
     files.push(file);
     unplaced.push(...outside);
     i = next;
   }
 
-  return { files, unplaced };
+  return { files, unplaced, loneCr };
 }
 
 function parseFile(lines: string[], start: number): { file: DiffFile; next: number; outside: number[] } {

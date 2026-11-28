@@ -31,7 +31,8 @@ function refusal(f: DiffFile, file: string | null, repeated: boolean): string | 
  * the report's `file:line`) locates a finding by file and line, which cannot tell two versions of
  * one file apart. So `(file, hunkIndex)` is unique and `hunkIndex` is the index in its section.
  * Every other hunk comes back as a gap: a section with a line the parser could not read, no path,
- * a repeated path, or binary. Lines outside every hunk that look like a hunk header but were not read as one are one gap, section 0.
+ * a repeated path, or binary. Lines outside every hunk that look like a hunk header but were not read as one are one gap, section 0,
+ * and `diff --git` lines that hold a lone carriage return are one more, section 0 at the next index.
  */
 export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {
   const shown: ReviewableHunk[] = [];
@@ -39,6 +40,8 @@ export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: Di
   const claimed = new Set<string>();
   const out = diff.unplaced;
   if (out.length > 0) gaps.push({ section: 0, hunkIndex: 0, file: null, reason: `${out.length} line(s) look like a hunk header but were not read as one, first at input line ${out[0]}: not reviewed` });
+  const cr = diff.loneCr;
+  if (cr.length > 0) gaps.push({ section: 0, hunkIndex: gaps.length, file: null, reason: `${cr.length} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${cr[0]}: not reviewed` });
   diff.files.forEach((f, s) => {
     if (f.hunks.length === 0) return; // nothing to review, and no claim on the path
     const file = f.newPath ?? f.oldPath;
