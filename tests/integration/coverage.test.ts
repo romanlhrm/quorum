@@ -384,6 +384,11 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     // Round B10, M-3: the | quoting prefix of a hunk header.
     ["a | quoted diff after a git section", sec("zero.ts") + indent(sec("one.ts"), "| "), "partial", [outside(1, 10)], ["zero.ts#0"]],
     ["a NUL inside a UTF-8 hunk body is reviewed (M-7)", L("diff --git a/z.ts b/z.ts", "--- a/z.ts", "+++ b/z.ts", "@@ -1 +1 @@", "-a", "+const s = \"\u0000\";"), "success", [], ["z.ts#0"]],
+    // Round B12, C-N2 + I-N3: a line regex reads U+2028, U+2029 (and, in the binary marker, a CR) as text.
+    ["git -c core.quotePath=false diff: each binary section whose name holds U+2028 or U+2029 is listed (C-N2)", git("git-diff-quotepath-false-binary"), "partial", [binaryFile(1), binaryFile(2), binaryFile(3), binaryFile(4)], ["other.ts#0"]],
+    ["git diff of a file whose function line holds U+2028: git's hunk header is read and its hunk reviewed (I-N3)", git("git-diff-u2028-in-function-line"), "success", [], ["e2.js#0"]],
+    // Round B12, M-N1: the binary marker's left anchor.
+    ["a message line that ends in differ, after a hunkless section, lists no binary file (M-N1)", L("diff --git a/o.ts b/n.ts", "similarity index 100%", "rename from o.ts", "rename to n.ts", "", "commit 2222222222222222222222222222222222222222", "Author: A <a@b>", "Date:   Thu Jan 1 00:00:00 1970 +0000", "", "    The old and new names differ", "") + sec("two.ts"), "success", [], ["two.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
@@ -391,6 +396,14 @@ describe("coverage: text the parser could not read (design review 2)", () => {
       expect({ status: report.runStatus, gaps: diffGaps(report), shown: shown.map((b) => b.label) }).toEqual({ status, gaps, shown: shownLabels });
     });
   }
+
+  test("git diff of a file whose function line holds a lone CR: its hunk header is not read, and the input is listed from that line (I-N3, fail-closed)", async () => {
+    const raw = git("git-diff-cr-in-function-line");
+    const diff = parseDiff(raw);
+    expect({ hunks: diff.files[0]!.hunks.length, first: diff.unplaced[0] }).toEqual({ hunks: 0, first: 5 });
+    const { report, shown } = await run(raw);
+    expect({ status: report.runStatus, shown: shown.length }).toEqual({ status: "failed", shown: 0 });
+  });
 
   test("the two input-level gaps (hunk-header-shaped lines, lone-CR sections) have distinct node ids", async () => {
     const { report } = await run(git("diff-u") + sec("one.ts") + crSection("two.ts"));

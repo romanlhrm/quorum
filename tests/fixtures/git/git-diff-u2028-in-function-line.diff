@@ -1,0 +1,11 @@
+diff --git a/e2.js b/e2.js
+index 683e675..6c6b4fb 100644
+--- a/e2.js
++++ b/e2.js
+@@ -9,5 +9,5 @@ function ls() { const s = "a b";
+   const k7 = 7; // x
+   const k8 = 8; // x
+   const k9 = 9; // x
+-  return 1;
++  return 2;
+ }

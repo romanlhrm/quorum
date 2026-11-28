@@ -286,7 +286,7 @@ const MUTS: M[] = [
   { id: "cli-not-utf8-any-shown", file: "src/cli/review.ts", find: "  if (reviewable.shown.length === 0 && reviewable.gaps.every((g) => g.section === 0)) {", replace: "  if (reviewable.gaps.every((g) => g.section === 0)) {" },
   { id: "cli-not-utf8-any-gap", file: "src/cli/review.ts", find: " && reviewable.gaps.every((g) => g.section === 0)) {", replace: ") {" },
   { id: "cli-not-utf8-no-gap-only", file: "src/cli/review.ts", find: "reviewable.gaps.every((g) => g.section === 0)", replace: "reviewable.gaps.length === 0" },
-  { id: "parse-binary-prefix-only", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/.test(line)", replace: 'line.startsWith("Binary files")' },
+  { id: "parse-binary-prefix-only", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/s.test(line)", replace: 'line.startsWith("Binary files")' },
   { id: "parse-git-header-no-mode", file: "src/domain/diff/parse-diff.ts", find: "(?:old mode|new mode|index|", replace: "(?:index|" },
   { id: "parse-git-header-no-dissimilarity", file: "src/domain/diff/parse-diff.ts", find: "|similarity index|dissimilarity index|copy from|", replace: "|similarity index|copy from|" },
   { id: "parse-hunk-like-no-pipe", file: "src/domain/diff/parse-diff.ts", find: "const HUNK_LIKE = /^(?:[\\s>|]|", replace: "const HUNK_LIKE = /^(?:[\\s>]|" },

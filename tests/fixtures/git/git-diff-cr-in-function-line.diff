@@ -1,0 +1,11 @@
+diff --git a/e1.js b/e1.js
+index 7fc463c..84ff8f9 100644
+--- a/e1.js
++++ b/e1.js
+@@ -9,5 +9,5 @@ function cr() {next
+   const k7 = 7; // x
+   const k8 = 8; // x
+   const k9 = 9; // x
+-  return 1;
++  return 2;
+ }

@@ -2,7 +2,8 @@ import type { Diff, DiffFile, DiffLine, FileStatus, Hunk } from "./diff.types.ts
 
 const FILE_HEADER = /^diff --git /;
 const GIT_PATHS = /^diff --git a\/(\S+) b\/(\S+)$/;
-const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
+// The trailing text is the function line git copies in, which may hold U+2028 or U+2029; a lone CR there is no header.
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@([^\r]*)$/;
 // The git extended header lines the header loop below does not act on.
 const GIT_HEADER = /^(?:old mode|new mode|index|similarity index|dissimilarity index|copy from|copy to) /;
 // A hunk header of any format (unified, combined, context), behind indentation, `> ` quoting, a graph or colour codes.
@@ -91,7 +92,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       newPath = cleanPath(line.slice("rename to ".length));
     } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
-    else if (/^Binary files .* and .* differ$/.test(line) || line === "GIT binary patch") binary = true;
+    else if (/^Binary files .* and .* differ$/s.test(line) || line === "GIT binary patch") binary = true;
     else if (line.trim() !== "" && !GIT_HEADER.test(line)) pending.push(i + 1);
     // Lone-CR text that starts with a header line is read as nothing too, after the header is read from it.
     if (line.includes("\r") && pending.at(-1) !== i + 1) pending.push(i + 1);
