@@ -240,8 +240,8 @@ describe("no Unicode line or paragraph separator is printed (Class T)", () => {
 
 describe("no bidirectional control is printed (C5 O7)", () => {
   // U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069 can reorder what a terminal or a viewer shows.
-  const BIDI = /[؜‎‏‪-‮⁦-⁩]/;
-  const payload = "a‮b";
+  const BIDI = new RegExp(`[${[0x061c, 0x200e, 0x200f].map((c) => String.fromCharCode(c)).join("")}${String.fromCharCode(0x202a)}-${String.fromCharCode(0x202e)}${String.fromCharCode(0x2066)}-${String.fromCharCode(0x2069)}]`); // built by code so the source holds no raw one
+  const payload = `a${String.fromCharCode(0x202e)}b`;
 
   test("each bidirectional control becomes a space, and its neighbours print as written", () => {
     for (const cp of [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
