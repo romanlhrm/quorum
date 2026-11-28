@@ -340,14 +340,15 @@ describe("each node's trace record carries its parents (What it does, 5; D3-I2)"
 });
 
 describe("README Limitations and escape list state what the round B9 pins show (D2-I1, D2-M2, D2-M7, D3-M2, D3-M4, D3-O1)", () => {
-  // The pins behind these sentences: the D2-I1 describe in tests/eval/run-eval.test.ts, the group-line describe and the `&` rows in tests/render/render.test.ts.
+  // The pins behind these sentences: the D2-I1 describe in tests/eval/run-eval.test.ts, the group-line describe in tests/render/render.test.ts and the `&` rows in tests/render/untrusted-text.test.ts.
   test("each sentence is in the README", () => {
     const text = readFileSync(README, "utf8");
     for (const sentence of [
       "every `<`, `[` and `&`, a `*` in a kept finding's title",
       "The verifier confidence it shows is the highest among its members, whichever finding leads. `reported by N reviewers` counts the group's findings, so two findings of one concern print `reported by 2 reviewers`.",
-      "Matching is greedy: each planted defect in turn takes the first unused finding that matches it, in the order the findings are listed (most severe first), not the pairing with the most matches.",
+      "Matching is greedy: each planted defect in turn takes the first unused finding that matches it, in the order the findings are listed (the full-pipeline row lists the kept findings; the other rows list the kept findings first and then the dropped ones; each list is most severe first), not the pairing with the most matches.",
       "a finding's severity label can change the recall.",
+      "(a `\\ No newline at end of file` marker) is skipped, so when that line holds lone-CR text of a following section, that section is not reviewed and no gap is listed;",
       "turns a bare `https://` URL or `www.` address in a finding's text into a link; plain CommonMark does not.",
     ]) {
       expect(text).toContain(sentence);
