@@ -1,7 +1,7 @@
 // Table-driven mutation check. Applies each one-line mutant to src/ one at a time,
 // runs `bun test`, and compares the surviving set with KNOWN_SURVIVORS.
 // Exit 0: survivors equal KNOWN_SURVIVORS. 1: a survivor not listed, or a listed id that was killed.
-// 2: setup problem (red baseline, src differs from HEAD or holds an untracked file, the folder above the script is not
+// 2: setup problem (red baseline, the work tree differs from HEAD or holds an untracked file, the folder above the script is not
 // the repository's top level, git itself failed, a `find` not matching exactly once, a file not restored,
 // an exception in the loop, a run that timed out, or a run that failed without a failing test: see `classify`).
 // A kill needs a non-zero exit, at least one `(fail)` line, and the same number of tests as the baseline ran,
@@ -247,6 +247,38 @@ const MUTS: M[] = [
   // Round B7: errorLabel's instanceof test sits inside its try, and the one control-character definition covers the bidirectional controls.
   { id: "error-label-instanceof-outside-try", file: "src/cli/internal-error.ts", find: "  try {\n    if (!(e instanceof Error)) return typeof e;\n", replace: "  if (!(e instanceof Error)) return typeof e;\n  try {\n" },
   { id: "untrusted-control-no-bidi", file: "src/render/report-markdown.ts", find: "\\u{061c}\\u{200e}\\u{200f}\\u{202a}-\\u{202e}\\u{2066}-\\u{2069}", replace: "" },
+  // Round B9: lone-CR text outside every hunk, two usage errors, stderr text through oneLine, the & escape, and the pins of the last sweeps.
+  { id: "parse-cr-not-split", file: "src/domain/diff/parse-diff.ts", find: 'line.split("\\r").some(', replace: "[line].some(" },
+  { id: "parse-cr-piece-not-section", file: "src/domain/diff/parse-diff.ts", find: "(piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece)", replace: "(piece) => HUNK_LIKE.test(piece)" },
+  { id: "parse-cr-any-line-unread", file: "src/domain/diff/parse-diff.ts", find: 'return line.split("\\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));', replace: 'return line.includes("\\r") || HUNK_LIKE.test(line);' },
+  { id: "parse-preamble-no-cr-pieces", file: "src/domain/diff/parse-diff.ts", find: "      if (unreadShape(lines[i]!)) unplaced.push(i + 1);", replace: "      if (HUNK_LIKE.test(lines[i]!)) unplaced.push(i + 1);" },
+  { id: "parse-trailing-no-cr-pieces", file: "src/domain/diff/parse-diff.ts", find: "pending.filter((n) => unreadShape(lines[n - 1]!))", replace: "pending.filter((n) => HUNK_LIKE.test(lines[n - 1]!))" },
+  { id: "parse-cr-header-line-read", file: "src/domain/diff/parse-diff.ts", find: '    if (line.includes("\\r") && pending.at(-1) !== i + 1) pending.push(i + 1);\n', replace: "" },
+  { id: "parse-cr-header-line-twice", file: "src/domain/diff/parse-diff.ts", find: " && pending.at(-1) !== i + 1", replace: "" },
+  { id: "review-extra-args-accepted", file: "src/cli/review.ts", find: "  if (argv.length !== 1 || !file) {", replace: "  if (!file) {" },
+  { id: "eval-orphan-truth-accepted", file: "src/cli/eval.ts", find: "  if (orphan !== undefined) throw", replace: "  if (false) throw" },
+  { id: "eval-zero-cases-accepted", file: "src/cli/eval.ts", find: "  if (names.length === 0) throw", replace: "  if (false) throw" },
+  { id: "review-provider-error-control-kept", file: "src/cli/review.ts", find: "${oneLine(e instanceof Error ? e.message : String(e))}", replace: "${e instanceof Error ? e.message : String(e)}" },
+  { id: "review-read-error-control-kept", file: "src/cli/review.ts", find: "${oneLine(`cannot read diff file ${file}: ${e instanceof Error ? e.message : String(e)}`)}", replace: "cannot read diff file ${file}: ${e instanceof Error ? e.message : String(e)}" },
+  { id: "review-replay-miss-control-kept", file: "src/cli/review.ts", find: "${oneLine(e.message)}", replace: "${e.message}" },
+  { id: "eval-unknown-arg-control-kept", file: "src/cli/eval.ts", find: "(unknown argument: ${oneLine(unknown)})", replace: "(unknown argument: ${unknown})" },
+  { id: "eval-provider-error-control-kept", file: "src/cli/eval.ts", find: "${oneLine(e instanceof Error ? e.message : String(e))}", replace: "${e instanceof Error ? e.message : String(e)}" },
+  { id: "eval-dataset-error-control-kept", file: "src/cli/eval.ts", find: "${oneLine(`cannot read the eval dataset in ${datasetDir}: ${why}`)}", replace: "cannot read the eval dataset in ${datasetDir}: ${why}" },
+  { id: "eval-replay-miss-control-kept", file: "src/cli/eval.ts", find: "${oneLine(e.message)}", replace: "${e.message}" },
+  { id: "eval-baseline-written-control-kept", file: "src/cli/eval.ts", find: "baseline written to ${oneLine(path)}", replace: "baseline written to ${path}" },
+  { id: "eval-case-names-control-kept", file: "src/cli/eval.ts", find: "${oneLine(named)}", replace: "${named}" },
+  { id: "untrusted-amp-raw", file: "src/render/report-markdown.ts", find: 'c === "[" || c === "&" || more.includes(c)', replace: 'c === "[" || more.includes(c)' },
+  { id: "group-heading-last-member-lines", file: "src/render/report-markdown.ts", find: "`### ${emoji} ${f.severity} · ${loc(f)} · ${concerns}`", replace: "`### ${emoji} ${f.severity} · ${loc(group[group.length - 1]!)} · ${concerns}`" },
+  { id: "group-confidence-lowest", file: "src/render/report-markdown.ts", find: "b.verdict.verifierConfidence > a.verdict.verifierConfidence ? b : a", replace: "b.verdict.verifierConfidence < a.verdict.verifierConfidence ? b : a" },
+  { id: "trace-no-parents", file: "src/domain/orchestrator.ts", find: "    parentNodeIds: a.parentNodeIds,", replace: "    parentNodeIds: []," },
+  { id: "trace-aggregator-no-parents", file: "src/domain/orchestrator.ts", find: "parentNodeIds: items.map((i) => `v:${i.finding.id}`),", replace: "parentNodeIds: []," },
+  { id: "trace-verifier-parent-is-finding", file: "src/domain/orchestrator.ts", find: 'const parent = node.finding.id.replace(/#\\d+$/, "");', replace: "const parent = node.finding.id;" },
+  { id: "linestart-ordered-1-to-3-digits", file: "src/render/report-markdown.ts", find: "(\\d{1,9})", replace: "(\\d{1,3})" },
+  { id: "linestart-ordered-1-to-10-digits", file: "src/render/report-markdown.ts", find: "(\\d{1,9})", replace: "(\\d{1,10})" },
+  { id: "matcher-takes-last-match", file: "src/eval/matcher.ts", find: "findings.find((f) => !used.has(f) && matchesDefect(f, defect, tolerance))", replace: "findings.findLast((f) => !used.has(f) && matchesDefect(f, defect, tolerance))" },
+  { id: "replay-builds-sdk-client", file: "src/adapters/llm/make-provider.ts", find: '    case "replay":\n      return new ReplayProvider(opts.fixturesDir);', replace: '    case "replay":\n      liveCreator();\n      return new ReplayProvider(opts.fixturesDir);' },
+  { id: "same-issue-feff-not-space", file: "src/domain/agents/same-issue.ts", find: '.replace(/\\s+/g, " ")', replace: '.replace(/[^\\S\\u{feff}]+/gu, " ")' },
+  { id: "src-opens-websocket", file: "src/config.ts", find: "export const DEFAULT_CONCURRENCY", replace: 'export const _ws = () => new WebSocket("ws://x");\nexport const DEFAULT_CONCURRENCY' },
 ];
 
 const root = join(import.meta.dir, "..");
@@ -302,9 +334,10 @@ for (const m of MUTS) {
 if (new Set(MUTS.map((m) => m.id)).size !== MUTS.length) fail(2, "setup: duplicate mutant id");
 for (const id of KNOWN_SURVIVORS) if (!MUTS.some((m) => m.id === id)) fail(2, `setup: KNOWN_SURVIVORS id ${id} has no row`);
 
-// A mutant left in src by an interrupted run would become the "original" below: stop unless src is as committed.
+// A mutant left in src by an interrupted run would become the "original" below, and an uncommitted test would count
+// kills no commit holds: stop unless the whole work tree is as committed.
 // The script's root must be the repository's own top level (a copy inside another work tree would pass vacuously),
-// and an untracked file in src counts as a difference.
+// and an untracked file anywhere in the work tree counts as a difference.
 const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
 const gitFailure = (r: ReturnType<typeof git>): string | null =>
   r.error !== undefined || r.status === null || r.status !== 0
@@ -315,10 +348,10 @@ const topFailure = gitFailure(top);
 if (topFailure !== null) fail(2, `setup: git failed (no repository here, or git is missing): ${topFailure}`);
 const same = (a: string, b: string) => (process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 if (!same(top.stdout.trim(), root)) fail(2, `setup: ${root} is not the top level of its repository (${top.stdout.trim()}); run the script from the repository's own scripts folder`);
-const tree = git(["status", "--porcelain", "--untracked-files=all", "--", "src"]);
+const tree = git(["status", "--porcelain", "--untracked-files=all"]);
 const treeFailure = gitFailure(tree);
-if (treeFailure !== null) fail(2, `setup: git failed while comparing src with HEAD: ${treeFailure}`);
-if (tree.stdout.trim() !== "") fail(2, "setup: src differs from HEAD or holds an untracked file (a mutant left by an interrupted run, or uncommitted work); restore or commit it first");
+if (treeFailure !== null) fail(2, `setup: git failed while comparing the work tree with HEAD: ${treeFailure}`);
+if (tree.stdout.trim() !== "") fail(2, "setup: the work tree differs from HEAD or holds an untracked file (a mutant left by an interrupted run, or uncommitted work such as a local test that would count kills no commit holds); restore or commit it first");
 
 let baselineTests: number | null = null;
 try {
