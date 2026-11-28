@@ -660,3 +660,34 @@ describe("CLI: the exit-code table the README's exit-code paragraph states (C6-I
     });
   }
 });
+
+describe("CLI: a diff file that is not UTF-8 text is named as such (round B8, open item 4)", () => {
+  const NOT_UTF8 = "no reviewable files in diff: the file is not UTF-8 text (for example UTF-16 from a shell redirect); save it as UTF-8\n";
+  const diffText = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n";
+  const le = (s: string): Buffer => Buffer.from(s, "utf16le");
+  const rows: Array<[string, Buffer]> = [
+    ["UTF-16LE with a byte order mark (a PowerShell 5 redirect)", Buffer.concat([Buffer.from([0xff, 0xfe]), le(diffText)])],
+    ["UTF-16BE with a byte order mark", Buffer.concat([Buffer.from([0xfe, 0xff]), le(diffText).swap16()])],
+    ["UTF-16LE with no byte order mark (a NUL byte, no mark)", le(diffText)],
+    ["a UTF-16LE byte order mark alone (an empty redirect; no NUL byte)", Buffer.from([0xff, 0xfe])],
+  ];
+  for (const [name, bytes] of rows) {
+    test(`${name}: exit 1, no report, and the line says to save it as UTF-8`, async () => {
+      const path = join(dir, "u16.diff");
+      writeFileSync(path, bytes);
+      expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
+      expect(out).toBe("");
+      expect(err).toBe(NOT_UTF8);
+    });
+  }
+
+  test("an empty UTF-8 file and a rename-only UTF-8 diff keep the old line", async () => {
+    for (const text of ["", "diff --git a/old.ts b/new.ts\nsimilarity index 100%\nrename from old.ts\nrename to new.ts\n"]) {
+      err = "";
+      const path = join(dir, "u8.diff");
+      writeFileSync(path, text);
+      expect(await reviewMain([path], {}, { provider: plainFailure })).toBe(1);
+      expect(err).toBe("no reviewable files in diff (empty or binary-only)\n");
+    }
+  });
+});
