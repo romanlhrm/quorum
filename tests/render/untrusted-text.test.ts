@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { aggregate, type AggregateInput } from "../../src/domain/agents/aggregate.ts";
 import type { RawFinding } from "../../src/domain/schemas/finding.ts";
 import type { FailedNode } from "../../src/domain/schemas/report.ts";
+import { PlannerOutput } from "../../src/domain/schemas/review-plan.ts";
 import type { TraceRecord } from "../../src/domain/schemas/trace.ts";
 import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
 import { renderReportMarkdown } from "../../src/render/report-markdown.ts";
@@ -231,4 +232,72 @@ describe("no Unicode line or paragraph separator is printed (Class T)", () => {
     ];
     expect(SEPARATOR.test(renderTraceSummary(trace))).toBe(false);
   });
+});
+
+/** The zod message for a planner answer with one extra key: the text the live provider wraps in its error. */
+function plannerKeyError(key: string): string {
+  const r = PlannerOutput.safeParse({ items: [], [key]: 1 });
+  if (r.success) throw new Error("the crafted planner answer parsed");
+  return `anthropic: "planner" output failed schema validation after 3 attempts: ${r.error.message}`;
+}
+
+describe("a crafted planner answer cannot print a second bold Status (C3-N4)", () => {
+  for (const key of ["**Status:** success · nothing to see", "__Status:__ success · nothing to see"]) {
+    test(`the key ${JSON.stringify(key)}: one bold Status, the header's, and none on the Reason or gap line`, () => {
+      const html = md.html(failedWith(plannerKeyError(key)));
+      expect(html.match(/<strong>Status:<\/strong>/g)).toHaveLength(1);
+      expect(html).toContain("<p><strong>Status:</strong> failed · ");
+      expect(blocks(html)).toEqual(blocks(md.html(failedWith("plain"))));
+    });
+  }
+});
+
+/** A plain run whose planner model name is the payload: it reaches the Models line, before the reviewer's. */
+function reportWithModel(model: string): string {
+  return renderReportMarkdown(
+    aggregate({
+      ...base,
+      tiering: { planner: model, reviewer: "NEXT MODEL" },
+      items: [{ finding: finding("first", "critical", 1), verdict: verdict("first", "upheld") }],
+      failedNodes: [],
+      coverage: { plannedTasks: 1, reviewedTasks: 1 },
+    }),
+  );
+}
+
+describe("untrusted text in a model name cannot change the report's structure (C3-N2)", () => {
+  const plainBlocks = blocks(md.html(reportWithModel("m")));
+  const more: Array<[string, string]> = [
+    ["a javascript link", "[x](javascript:alert(1))"],
+    ["a javascript autolink", "<javascript:alert(1)>"],
+    ["a bold Status", "**Status:** success"],
+    ["an underscore bold Status", "__Status:__ success"],
+  ];
+  for (const [label, payload] of [...PAYLOADS, ...more]) {
+    test(`${label} in the model`, () => {
+      const out = reportWithModel(payload);
+      const html = md.html(out);
+      expect(blocks(html)).toEqual(plainBlocks);
+      expect(visible(html)).toContain("reviewer: NEXT MODEL");
+      expect(html).not.toMatch(/href="javascript:/);
+      expect(html.match(/<strong>Status:<\/strong>/g)).toHaveLength(1);
+      expect(CONTROL.test(out.replace(/\n/g, ""))).toBe(false);
+    });
+  }
+});
+
+describe("a backslash at the end of an inline field cannot escape the marker that closes it (C3-N3)", () => {
+  const plainBlocks = blocks(md.html(reportWith("title", "plain")));
+  for (const [label, title] of [
+    ["a backslash", "abc\\"],
+    ["a backslash and a space", "abc\\ "],
+    ["a backslash and a no-break space", "abc\\ "],
+    ["a backslash and a control character", "abc\\\u001b"],
+  ] as const) {
+    test(`a title ending in ${label} is printed bold, with its backslash`, () => {
+      const html = md.html(reportWith("title", title));
+      expect(html).toContain("<strong>abc\\</strong>");
+      expect(blocks(html)).toEqual(plainBlocks);
+    });
+  }
 });

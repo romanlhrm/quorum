@@ -41,7 +41,8 @@ function closingRun(s: string, from: number, n: number): number {
  * goes before every "<" (no HTML tag or comment), every "[" (no link, image or link definition), before each backtick of
  * a run that closes no code span (no fence, no
  * span reaching into the next field), and before each character of `more`. A matched backtick pair (a code span) and an
- * existing backslash escape are kept as written, so ordinary text prints unchanged.
+ * existing backslash escape are kept as written, so ordinary text prints unchanged. A backslash that only whitespace
+ * follows is doubled, so it cannot escape the marker that closes the field.
  */
 function inline(text: string, more = ""): string {
   const s = oneLine(text);
@@ -58,7 +59,8 @@ function inline(text: string, more = ""): string {
       out += close === -1 ? "\\`".repeat(n) : s.slice(i, close + n);
       i = close === -1 ? i + n : close + n;
     } else {
-      out += c === "<" || c === "[" || more.includes(c) ? `\\${c}` : c;
+      const trailing = c === "\\" && s.slice(i + 1).trim() === "";
+      out += c === "<" || c === "[" || more.includes(c) || trailing ? `\\${c}` : c;
       i++;
     }
   }
@@ -114,7 +116,7 @@ function renderGroup(group: VerifiedFinding[]): string {
 /** Render a review report as human-facing Markdown. Pure. */
 export function renderReportMarkdown(report: ReviewReport): string {
   const failed = report.runStatus === "failed";
-  const reason = failed ? inline(failureReason(report.failedNodes, report.coverage) ?? "") : "";
+  const reason = failed ? inline(failureReason(report.failedNodes, report.coverage) ?? "", "*_") : "";
   const reviewed =
     failed && report.coverage.plannedTasks === 0
       ? reason
@@ -150,12 +152,12 @@ export function renderReportMarkdown(report: ReviewReport): string {
   if (report.failedNodes.length > 0) {
     out.push("", `## Coverage gaps (${report.failedNodes.length})`, "");
     for (const n of report.failedNodes) {
-      out.push(`- ${n.type}${n.concern ? ` (${n.concern})` : ""}${n.file ? ` on ${inline(n.file)}` : ""} · ${inline(n.reason)}`);
+      out.push(`- ${n.type}${n.concern ? ` (${n.concern})` : ""}${n.file ? ` on ${inline(n.file)}` : ""} · ${inline(n.reason, "*_")}`);
     }
   }
 
   const tiers = Object.entries(report.tiering)
-    .map(([role, model]) => `${role}: ${model}`)
+    .map(([role, model]) => `${role}: ${inline(model, "*_")}`)
     .join(" · ");
   if (tiers) out.push("", "## Models", "", tiers);
 
