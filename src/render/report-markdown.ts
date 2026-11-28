@@ -38,7 +38,8 @@ function closingRun(s: string, from: number, n: number): number {
 
 /**
  * Untrusted text (from a model answer or the diff) spliced into one line of the report. Outside code spans a backslash
- * goes before every "<" (no HTML tag or comment), every "[" (no link, image or link definition), before each backtick of
+ * goes before every "<" (no HTML tag or comment), every "[" (no link, image or link definition), every "&" (no character
+ * reference, which a renderer would turn into a control or text-direction character), before each backtick of
  * a run that closes no code span (no fence, no
  * span reaching into the next field), and before each character of `more`. A matched backtick pair (a code span) and an
  * existing backslash escape are kept as written, so ordinary text prints unchanged. A backslash that only whitespace
@@ -60,7 +61,7 @@ function inline(text: string, more = ""): string {
       i = close === -1 ? i + n : close + n;
     } else {
       const trailing = c === "\\" && s.slice(i + 1).trim() === "";
-      out += c === "<" || c === "[" || more.includes(c) || trailing ? `\\${c}` : c;
+      out += c === "<" || c === "[" || c === "&" || more.includes(c) || trailing ? `\\${c}` : c;
       i++;
     }
   }

@@ -736,3 +736,73 @@ describe("CLI: a diff file that is not UTF-8 text is named as such (round B8, op
     }
   });
 });
+
+describe("CLI: every stderr line that can carry text from a file, an error or the environment prints no control character (D3-M1)", () => {
+  // C0 but LF, DEL, C1, the Unicode line and paragraph separators, and the bidirectional controls: what oneLine removes.
+  const BAD = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u{2028}\u{2029}\u{061c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/u;
+  const NASTY = "x\u{202e}y\u009b31mRED\u{2028}z";
+  /** The committed fixtures, each answer given one extra key holding NASTY: the hash still matches, the answer's schema refuses it (exit 3). */
+  const nastyFixtures = (): string => {
+    const fx = join(dir, "fx");
+    cpSync("fixtures/llm", fx, { recursive: true });
+    for (const f of readdirSync(fx)) {
+      const j = JSON.parse(readFileSync(join(fx, f), "utf8"));
+      const raw = JSON.parse(j.response.raw);
+      raw[NASTY] = 1;
+      j.response.raw = JSON.stringify(raw);
+      writeFileSync(join(fx, f), JSON.stringify(j, null, 2));
+    }
+    return fx;
+  };
+  const check = (name: string, exit: number, want: number, lines: number): void => {
+    expect({ name, exit, bad: BAD.test(err), lines: err.trimEnd().split("\n").length }).toEqual({ name, exit: want, bad: false, lines });
+  };
+
+  test("review main(): an unknown PROVIDER", async () => {
+    check("PROVIDER", await reviewMain(["examples/demo.diff"], { PROVIDER: NASTY }), 2, 1);
+  });
+
+  test("review main(): a diff path that cannot be read", async () => {
+    check("path", await reviewMain([join(dir, `${NASTY}.diff`)], {}), 2, 1);
+  });
+
+  test("review main(): a replay miss whose message holds a fixture's text", async () => {
+    check("replay miss", await reviewMain(["examples/demo.diff"], { FIXTURES_DIR: nastyFixtures() }), 3, 2);
+    expect(err).toContain("Unrecognized key");
+    expect(out).toBe("");
+  });
+
+  test("eval main(): an unknown argument", async () => {
+    check("argument", await evalMain([NASTY], {}), 2, 1);
+  });
+
+  test("eval main(): an unknown PROVIDER", async () => {
+    check("PROVIDER", await evalMain([], { PROVIDER: NASTY }), 2, 1);
+  });
+
+  test("eval main(): a dataset that cannot be read", async () => {
+    check("dataset", await evalMain([], { DATASET_DIR: join(dir, NASTY) }), 2, 1);
+  });
+
+  test("eval main(): a replay miss whose message holds a fixture's text", async () => {
+    check("replay miss", await evalMain([], { FIXTURES_DIR: nastyFixtures() }), 3, 2);
+    expect(err).toContain("Unrecognized key");
+    expect(out).toBe("");
+  });
+
+  test("eval main(): the baseline path it wrote to", async () => {
+    const baseline = join(dir, `${NASTY}.json`);
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: baseline })).toBe(0);
+    expect(existsSync(baseline)).toBe(true);
+    expect({ bad: BAD.test(err), written: err.includes("baseline written to ") }).toEqual({ bad: false, written: true });
+  });
+
+  test("eval main(): the names of the cases that did not run clean", async () => {
+    const ds = join(dir, "ds");
+    mkdirSync(ds);
+    writeFileSync(join(ds, `${NASTY}.diff`), "diff --git a/a.ts b/b.ts\nsimilarity index 100%\nrename from a.ts\nrename to b.ts\n");
+    writeFileSync(join(ds, `${NASTY}.truth.json`), JSON.stringify({ kind: "clean" }));
+    expect(await evalMain([], { DATASET_DIR: ds }, { provider: plainFailure })).toBe(1);
+    expect({ bad: BAD.test(err), named: err.includes("not every case ran clean: ") }).toEqual({ bad: false, named: true });
+  });
+});

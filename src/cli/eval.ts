@@ -47,14 +47,14 @@ async function run(
 ): Promise<number> {
   const unknown = argv.find((a) => a !== "--write-baseline");
   if (unknown !== undefined) {
-    process.stderr.write(`usage: eval [--write-baseline]   (unknown argument: ${unknown})\n`);
+    process.stderr.write(`usage: eval [--write-baseline]   (unknown argument: ${oneLine(unknown)})\n`);
     return 2;
   }
   let mode: ReturnType<typeof resolveMode>;
   try {
     mode = resolveMode(env);
   } catch (e) {
-    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`${oneLine(e instanceof Error ? e.message : String(e))}\n`);
     return 2;
   }
   const datasetDir = env["DATASET_DIR"] ?? DATASET_DIR;
@@ -63,7 +63,7 @@ async function run(
     cases = loadCases(datasetDir);
   } catch (e) {
     const why = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").trim();
-    process.stderr.write(`cannot read the eval dataset in ${datasetDir}: ${why}\n`);
+    process.stderr.write(`${oneLine(`cannot read the eval dataset in ${datasetDir}: ${why}`)}\n`);
     return 2;
   }
   const provider = deps.provider ?? makeProvider({ mode, fixturesDir: env["FIXTURES_DIR"] ?? DEFAULT_FIXTURES_DIR });
@@ -78,7 +78,7 @@ async function run(
     );
   } catch (e) {
     if (e instanceof FatalProviderError) {
-      process.stderr.write(`${e.message}\n${REPLAY_HINT}\n`);
+      process.stderr.write(`${oneLine(e.message)}\n${REPLAY_HINT}\n`);
       return 3;
     }
     throw e;
@@ -97,12 +97,12 @@ async function run(
       process.stderr.write(`cannot write the baseline to ${oneLine(path)} (${errorLabel(e)})\n`);
       return 2;
     }
-    process.stderr.write(`baseline written to ${path}\n`);
+    process.stderr.write(`baseline written to ${oneLine(path)}\n`);
   }
   process.stderr.write(`\n${cases.length} case(s) · provider=${mode}\n`);
   if (unclean.length > 0) {
     const named = unclean.map((c) => `${c.name} (${c.runStatus})`).join(", ");
-    process.stderr.write(`not every case ran clean: ${named}${writeBaseline ? "; baseline not written" : ""}\n`);
+    process.stderr.write(`not every case ran clean: ${oneLine(named)}${writeBaseline ? "; baseline not written" : ""}\n`);
     return 1;
   }
   return 0;

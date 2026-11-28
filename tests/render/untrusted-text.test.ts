@@ -351,3 +351,24 @@ describe("a backslash at the end of an inline field cannot escape the marker tha
     });
   }
 });
+
+describe("a character reference in untrusted text prints as written (D3-M2)", () => {
+  // CommonMark decodes `&#x202E;` to the character itself: a bidi or control character in the rendered report, or `&lt;` to `<`.
+  const SHOWN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u{2028}\u{2029}\u{061c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/u;
+  const ENTITIES = ["&#x202E;", "&#x1b;", "&#133;", "&lt;script&gt;"];
+  for (const payload of ENTITIES) {
+    const literal = payload.replaceAll("&", "&amp;"); // how the renderer writes the text `payload` in HTML
+    for (const field of FIELDS) {
+      test(`${payload} in the ${field}`, () => {
+        const html = md.html(reportWith(field, `a ${payload} b`));
+        expect({ literal: html.includes(literal), shown: SHOWN.test(html) }).toEqual({ literal: true, shown: false });
+      });
+    }
+    test(`${payload} in the drop title and in a planner error`, () => {
+      for (const out of [reportWithDropTitle(`a ${payload} b`), failedWith(`a ${payload} b`)]) {
+        const html = md.html(out);
+        expect({ literal: html.includes(literal), shown: SHOWN.test(html) }).toEqual({ literal: true, shown: false });
+      }
+    });
+  }
+});

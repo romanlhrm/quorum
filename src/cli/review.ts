@@ -10,7 +10,7 @@ import { parseDiff } from "../domain/diff/parse-diff.ts";
 import { runReview, type ReviewOutcome } from "../domain/orchestrator.ts";
 import type { Clock } from "../domain/ports/clock.ts";
 import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provider.ts";
-import { renderReportMarkdown } from "../render/report-markdown.ts";
+import { oneLine, renderReportMarkdown } from "../render/report-markdown.ts";
 import { renderTraceSummary } from "../render/trace-summary.ts";
 import { errorLabel, internalError } from "./internal-error.ts";
 
@@ -38,7 +38,7 @@ async function run(
   try {
     mode = resolveMode(env);
   } catch (e) {
-    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`${oneLine(e instanceof Error ? e.message : String(e))}\n`);
     return 2;
   }
 
@@ -46,7 +46,7 @@ async function run(
   try {
     raw = readFileSync(file, "utf8");
   } catch (e) {
-    process.stderr.write(`cannot read diff file ${file}: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`${oneLine(`cannot read diff file ${file}: ${e instanceof Error ? e.message : String(e)}`)}\n`);
     return 2;
   }
   const diff = parseDiff(raw);
@@ -77,7 +77,7 @@ async function run(
     });
   } catch (e) {
     if (e instanceof FatalProviderError) {
-      process.stderr.write(`${e.message}\n${REPLAY_HINT}\n`);
+      process.stderr.write(`${oneLine(e.message)}\n${REPLAY_HINT}\n`);
       return 3;
     }
     throw e;
