@@ -250,7 +250,7 @@ const MUTS: M[] = [
   // Round B9: lone-CR text outside every hunk, two usage errors, stderr text through oneLine, the & escape, and the pins of the last sweeps.
   { id: "parse-cr-not-split", file: "src/domain/diff/parse-diff.ts", find: 'line.split("\\r").some(', replace: "[line].some(" },
   { id: "parse-cr-piece-not-section", file: "src/domain/diff/parse-diff.ts", find: "(piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece)", replace: "(piece) => HUNK_LIKE.test(piece)" },
-  { id: "parse-cr-any-line-unread", file: "src/domain/diff/parse-diff.ts", find: 'return line.split("\\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));', replace: 'return line.includes("\\r") || HUNK_LIKE.test(line);' },
+  { id: "parse-cr-any-line-unread", file: "src/domain/diff/parse-diff.ts", find: ' || line.split("\\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));', replace: ' || line.includes("\\r") || HUNK_LIKE.test(line);' },
   { id: "parse-preamble-no-cr-pieces", file: "src/domain/diff/parse-diff.ts", find: "      if (unreadShape(lines[i]!)) unplaced.push(i + 1);", replace: "      if (HUNK_LIKE.test(lines[i]!)) unplaced.push(i + 1);" },
   { id: "parse-trailing-no-cr-pieces", file: "src/domain/diff/parse-diff.ts", find: "pending.filter((n) => unreadShape(lines[n - 1]!))", replace: "pending.filter((n) => HUNK_LIKE.test(lines[n - 1]!))" },
   { id: "parse-cr-header-line-read", file: "src/domain/diff/parse-diff.ts", find: '    if (line.includes("\\r") && pending.at(-1) !== i + 1) pending.push(i + 1);\n', replace: "" },
