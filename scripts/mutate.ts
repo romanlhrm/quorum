@@ -293,6 +293,11 @@ const MUTS: M[] = [
   { id: "binary-gap-no-file", file: "src/domain/diff/hunk-lookup.ts", find: "hunkIndex: 0, file: f.newPath ?? f.oldPath, reason: `binary file", replace: "hunkIndex: 0, file: null, reason: `binary file" },
   { id: "binary-gap-index-1", file: "src/domain/diff/hunk-lookup.ts", find: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 0,", replace: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 1," },
   { id: "eval-table-case-name-raw", file: "src/render/eval-table.ts", find: "out.push(`| ${oneLine(c.name)} |", replace: "out.push(`| ${c.name} |" },
+  { id: "trace-failed-reviewer-no-parent", file: "src/domain/orchestrator.ts", find: 'parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "failed"', replace: 'parentNodeIds: [], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "failed"' },
+  { id: "trace-failed-verifier-no-parent", file: "src/domain/orchestrator.ts", find: 'parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "failed"', replace: 'parentNodeIds: [], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "failed"' },
+  { id: "group-reported-by-distinct-concerns", file: "src/render/report-markdown.ts", find: "reported by ${group.length} reviewers", replace: "reported by ${new Set(group.map((g) => g.concern)).size} reviewers" },
+  { id: "parse-cr-push-git-header-only", file: "src/domain/diff/parse-diff.ts", find: "&& pending.at(-1) !== i + 1) pending.push(i + 1);", replace: "&& GIT_HEADER.test(line) && pending.at(-1) !== i + 1) pending.push(i + 1);" },
+  { id: "eval-combined-sorted-by-severity", file: "src/eval/run-eval.ts", find: "const combined = [...report.findings, ...report.droppedFindings];", replace: 'const combined = [...report.findings, ...report.droppedFindings].sort((a, b) => (a.severity === "critical" ? 0 : 1) - (b.severity === "critical" ? 0 : 1));' },
 ];
 
 const root = join(import.meta.dir, "..");

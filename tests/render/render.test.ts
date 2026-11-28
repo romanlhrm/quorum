@@ -404,4 +404,11 @@ describe("a group's line shows its first finding's lines, kept-by reasons and vo
     expect(lowLeader[1]).toBe("_Kept by verifier, votes>=2, high-severity · 2 vote(s) · verifier upheld (0.95) · reported by 2 reviewers, shown once_");
     expect(highLeader[1]).toBe(lowLeader[1]);
   });
+
+  test("two findings of one concern print `reported by 2 reviewers`: the count is the group's findings, not its distinct concerns (C9-M-2)", () => {
+    const line = render([member("1", "security", 10, 12, 0.9), member("2", "security", 11, 14, 0.9)]);
+    expect(line[0]).toBe("### 🟠 high · a.ts:10–12 · security");
+    expect(line[1]).toContain(" · 1 vote(s) · ");
+    expect(line[1]).toEndWith(" · reported by 2 reviewers, shown once_");
+  });
 });

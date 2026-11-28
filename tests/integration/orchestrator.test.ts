@@ -94,9 +94,11 @@ describe("runReview — happy path", () => {
 describe("runReview — partial failure", () => {
   test("a failing reviewer yields Run=Partial with a report still produced", async () => {
     const provider = scripted({ failOn: (req) => req.role === "reviewer" && req.system.includes("security") });
-    const { report } = await runReview(diff, { ...deps(), provider });
+    const { report, trace } = await runReview(diff, { ...deps(), provider });
     expect(report.runStatus).toBe("partial");
     expect(report.failedNodes.some((n) => n.type === "reviewer" && n.concern === "security")).toBe(true);
+    const failedReviewer = trace.find((r) => r.type === "reviewer" && r.status === "failed");
+    expect(failedReviewer?.parentNodeIds, "a failed reviewer's record names the planner as its parent (C9-M-1)").toEqual(["planner"]);
     // the correctness finding survives on high severity (votes drop to 1)
     expect(report.findings.some((f) => f.concern === "correctness")).toBe(true);
   });
@@ -104,8 +106,10 @@ describe("runReview — partial failure", () => {
   test("a failed verifier keeps its finding", async () => {
     const planItems = [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }];
     const provider = scripted({ planItems, failOn: (req) => req.role === "verifier" });
-    const { report } = await runReview(diff, { ...deps(), provider });
+    const { report, trace } = await runReview(diff, { ...deps(), provider });
     expect(report.findings.length).toBe(1);
+    const failedVerifier = trace.find((r) => r.type === "verifier" && r.status === "failed");
+    expect(failedVerifier?.parentNodeIds, "a failed verifier's record names the reviewer that raised its finding (C9-M-1)").toEqual(["t:app.ts#0:security"]);
     expect(report.findings[0]!.verdict.unverified).toBe(true);
     expect(report.findings[0]!.keptBy).toContain("unverified-fallback");
     expect(report.runStatus).toBe("partial");

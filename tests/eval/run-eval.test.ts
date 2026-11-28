@@ -235,4 +235,20 @@ describe("defect matching is greedy, in the order the findings are listed (D2-I1
   test("x medium, so listed after y: the defect at 10 takes y, and the one at 14 takes x (TP 2, FP 0, missed 0)", async () => {
     expect(await score("medium")).toEqual({ tp: 2, fp: 0, missed: 0 });
   });
+
+  test("x critical but refuted: the row lists the kept findings first, then the dropped, so y takes the defect at 10 and x the one at 14 (TP 2, FP 0, missed 0; C9-I-1)", async () => {
+    const base = scripted("critical");
+    const refutesX: LLMProvider = {
+      async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+        if (req.role !== "verifier" || !req.user.includes("title: x\n")) return base.complete(req, schema);
+        const out = { outcome: "refuted", confidence: 0.9, reasoning: "rsn" };
+        return { parsed: schema.parse(out), raw: JSON.stringify(out), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    let t = 0;
+    const r = await runEval([{ name: "two", diff: m, truth: { kind: "defect", defects } }], { provider: refutesX, cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, concurrency: 2, clock: { now: () => (t += 1) } }, 3);
+    expect(r.verdicts).toEqual({ upheld: 1, refuted: 1, unverified: 0 });
+    const s = r.withoutVerifier;
+    expect({ tp: s.tp, fp: s.fp, missed: s.missed }).toEqual({ tp: 2, fp: 0, missed: 0 });
+  });
 });
