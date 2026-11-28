@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -78,11 +78,28 @@ describe("RecordingProvider", () => {
       const stepped: LLMProvider = { complete: async () => ({ ...innerResult, latencyMs: -3 }) as LlmResult<never> };
       await new RecordingProvider(stepped, own, () => "2026-06-18T12:00:00.000Z").complete(req, schema);
       const { hash } = resolveRequest(req, schema);
-      expect(readFixture(own, hash)!.response.latencyMs).toBe(0);
+      expect(JSON.parse(readFileSync(join(own, `${hash}.json`), "utf8")).response.latencyMs).toBe(0);
       const res = await new ReplayProvider(own).complete(req, schema);
       expect(res.parsed).toEqual({ answer: 4 });
     } finally {
       rmSync(own, { recursive: true, force: true });
     }
   });
+
+  for (const latencyMs of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    test(`a non-finite inner latency (${latencyMs}) is recorded as 0, and the fixture is served by the ReplayProvider (C3-N7)`, async () => {
+      const { ReplayProvider } = await import("../../src/adapters/llm/replay-provider.ts");
+      const own = mkdtempSync(join(tmpdir(), "quorum-rec-nonfinite-"));
+      try {
+        const odd: LLMProvider = { complete: async () => ({ ...innerResult, latencyMs }) as LlmResult<never> };
+        await new RecordingProvider(odd, own, () => "2026-06-18T12:00:00.000Z").complete(req, schema);
+        const { hash } = resolveRequest(req, schema);
+        expect(JSON.parse(readFileSync(join(own, `${hash}.json`), "utf8")).response.latencyMs).toBe(0);
+        const res = await new ReplayProvider(own).complete(req, schema);
+        expect(res.parsed).toEqual({ answer: 4 });
+      } finally {
+        rmSync(own, { recursive: true, force: true });
+      }
+    });
+  }
 });

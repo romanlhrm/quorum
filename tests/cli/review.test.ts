@@ -382,6 +382,32 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     await expect(reviewMain(["examples/demo.diff"], {}, deps)).resolves.toBe(4);
     expect(err).toBe("internal error (unknown)\n");
   });
+
+  test("errorLabel never throws: a name or code getter that throws gives unknown (C3-N8)", () => {
+    for (const key of ["name", "code"]) {
+      const e = new Error("x");
+      Object.defineProperty(e, key, {
+        get(): string {
+          throw new Error("getter");
+        },
+      });
+      expect(() => errorLabel(e), key).not.toThrow();
+      expect(errorLabel(e), key).toBe("unknown");
+    }
+  });
+
+  test("the exit-4 line carries no control character, from the message or the name (C3-N8)", async () => {
+    const e = new Error("bad\u001b[2Jthing\rback");
+    e.name = "Error\u001b[31m";
+    const deps = {
+      get provider(): LLMProvider {
+        throw e;
+      },
+    };
+    await expect(reviewMain(["examples/demo.diff"], {}, deps)).resolves.toBe(4);
+    expect(err).toBe("internal error (unknown): bad [2Jthing back\n");
+    expect(errorLabel(e)).toBe("unknown");
+  });
 });
 
 describe("eval: an unknown argument is a usage error (T10-M3)", () => {
