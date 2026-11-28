@@ -322,6 +322,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   // Each row: the input, the status, the diff gaps, and the hunks the planner was shown.
   const rows: Array<[string, string, "success" | "partial" | "failed", string[], string[]]> = [
     ["a byte order mark before the first diff --git line is not part of the diff", "\uFEFF" + sec("one.ts") + sec("two.ts"), "success", [], ["one.ts#0", "two.ts#0"]],
+    ["a byte order mark before real git diff output: every hunk is reviewed", "\uFEFF" + git("git-diff"), "success", [], ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0"]],
     ["plain diff -u output before a git section is listed by its @@ line", git("diff-u") + sec("two.ts"), "partial", [outside(1, 3)], ["two.ts#0"]],
     ["diff -ru output before a git section is listed by its @@ line", git("diff-ru") + sec("two.ts"), "partial", [outside(1, 5)], ["two.ts#0"]],
     ["diff -ru output after a git section refuses that section, so its hunk is not reviewed as one.ts", sec("one.ts") + git("diff-ru"), "failed", [unread(4, 7, 1, 0), unread(4, 7, 1, 1)], []],
@@ -337,6 +338,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a diff --cc section (git show of a merge commit)", git("git-show-merge"), "failed", [outside(1, 12)], []],
     ["a diff --cc section before a git section", git("git-show-merge") + sec("two.ts"), "partial", [outside(1, 12)], ["two.ts#0"]],
     ["a diff --cc section after a git section", sec("one.ts") + git("git-show-merge"), "partial", [outside(1, 18)], ["one.ts#0"]],
+    ["git diff during a merge conflict, after a git section, is listed by its @@@ line", sec("one.ts") + git("conflict-git-diff"), "partial", [outside(1, 11)], ["one.ts#0"]],
     ["a first hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1,2 +1,2@@", " a", "-b", "+eval(w)") + sec("two.ts"), "partial", [outside(1, 4)], ["two.ts#0"]],
     ["a second hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1 +1 @@", "-a", "+b", "@@ -9,2 +9,2@@", " a", "-b", "+eval(w)"), "partial", [outside(1, 7)], ["w.ts#0"]],
     ["a tab-indented line mid-body refuses the section (it was the deferred pin's row)", L("diff --git a/t.ts b/t.ts", "--- a/t.ts", "+++ b/t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"), "failed", [unread(1, 6, 1, 0)], []],
