@@ -363,7 +363,7 @@ describe("README Limitations state what the round B12 pins show (I-N5, I-N2)", (
     for (const sentence of [
       "it is read as a hunk of that file: when message lines come before it, that whole section is listed and not reviewed; when it is the message's first line, the message lines after it are reviewed as that hunk.",
       "With `--output-indicator-new` or `--output-indicator-old` set to a space, git marks the added or removed lines with a space, so they are read as context: not reviewed as changes, and no gap is listed.",
-      "Real git output pays for this: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, and `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it) each get that gap, and every hunk in them is still shown.",
+      "Real git output pays for this: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, and `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it) each get that one gap, which takes no hunk out of the review.",
       "In a hand-edited hunk, lines that follow the counts behind a blank line are not reviewed: those that start with `+` or `-` are listed under Coverage gaps, and those that start with a space are dropped with no trace.",
       "A hunk header whose function text (what git copies after the closing `@@`) holds a lone carriage return is not read as one: that line and the changed lines below it are listed, and nothing of that hunk is reviewed; function text that holds U+2028 or U+2029 is read.",
     ]) {
