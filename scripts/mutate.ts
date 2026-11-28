@@ -96,7 +96,7 @@ const MUTS: M[] = [
   { id: "parse-matches-header-always", file: "src/domain/diff/parse-diff.ts", find: "matchesHeader: oldCursor - oldStart === oldLines && newCursor - newStart === newLines,", replace: "matchesHeader: true," },
   // Text the parser could not read (design review 2): recorded, and listed.
   { id: "parse-keeps-bom", file: "src/domain/diff/parse-diff.ts", find: 'raw.replace(/^\\uFEFF/, "").split("\\n")', replace: 'raw.split("\\n")' },
-  { id: "parse-preamble-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "      if (HUNK_LIKE.test(lines[i]!)) unplaced.push(i + 1);\n", replace: "" },
+  { id: "parse-preamble-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "      if (unreadShape(lines[i]!)) unplaced.push(i + 1);\n", replace: "" },
   { id: "parse-hunk-like-unprefixed", file: "src/domain/diff/parse-diff.ts", find: "const HUNK_LIKE = /^(?:[\\s>|]|\\u001b\\[[\\d;]*m)*(?:", replace: "const HUNK_LIKE = /^(?:" },
   { id: "parse-hunk-like-no-context-format", file: "src/domain/diff/parse-diff.ts", find: "(?:@@+ -|\\*{3} \\d+(?:,\\d+)? \\*{4})/", replace: "(?:@@+ -)/" },
   { id: "parse-header-unknown-unrecorded", file: "src/domain/diff/parse-diff.ts", find: '    else if (line.trim() !== "" && !GIT_HEADER.test(line)) pending.push(i + 1);\n', replace: "" },
@@ -106,7 +106,7 @@ const MUTS: M[] = [
   { id: "parse-pending-never-inside", file: "src/domain/diff/parse-diff.ts", find: "    unplaced.push(...pending);\n", replace: "" },
   { id: "parse-cut-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "    if (cut) unplaced.push(next + 1);\n", replace: "" },
   { id: "parse-cut-needs-both-counts", file: "src/domain/diff/parse-diff.ts", find: "cut = oldCursor - oldStart < oldLines || newCursor - newStart < newLines;", replace: "cut = oldCursor - oldStart < oldLines && newCursor - newStart < newLines;" },
-  { id: "parse-trailing-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "  const outside = pending.filter((n) => HUNK_LIKE.test(lines[n - 1]!));", replace: "  const outside: number[] = [];" },
+  { id: "parse-trailing-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "  const outside = pending.filter((n) => unreadShape(lines[n - 1]!));", replace: "  const outside: number[] = [];" },
   { id: "enum-reviews-unread-section", file: "src/domain/diff/hunk-lookup.ts", find: "  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) the parser could not read, first at input line ${f.unplaced[0]}`;\n", replace: "" },
   { id: "enum-outside-not-listed", file: "src/domain/diff/hunk-lookup.ts", find: "  if (out.length > 0) gaps.push(", replace: "  if (out.length < 0) gaps.push(" },
   // Round B8: a lone-CR section, a file that is not UTF-8 text, a binary section with no hunk, a range cut to its hunk.

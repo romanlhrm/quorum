@@ -321,6 +321,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   const crSection = (f: string): string => `${[`diff --git a/${f} b/${f}`, `--- a/${f}`, `+++ b/${f}`, "@@ -1,1 +1,1 @@", "-a", `+eval(${f.slice(0, -3)})`].join("\r")}\r`;
   const loneCr = (n: number, line: number): string => `${n} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${line}: not reviewed`;
   const binaryFile = (section: number): string => `binary file (section ${section}): not reviewed`;
+  const cr = (...xs: string[]): string => `${xs.join("\r")}\r`;
 
   // Each row: the input, the status, the diff gaps, and the hunks the planner was shown.
   const rows: Array<[string, string, "success" | "partial" | "failed", string[], string[]]> = [
@@ -353,6 +354,14 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a file whose lines all end in a lone carriage return is listed by its first line", crSection("one.ts"), "failed", [loneCr(1, 1)], []],
     ["a lone-CR section after an LF section that ends in CRLF is listed too", sec("one.ts").replaceAll("\n", "\r\n") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
     ["a hunk-header-shaped line outside every hunk and a lone-CR section are two gaps", git("diff-u") + sec("one.ts") + crSection("two.ts"), "partial", [outside(1, 3), loneCr(1, 14)], ["one.ts#0"]],
+    // Round B9: outside every hunk, a line that holds a lone CR is cut at each one; a piece that starts with diff --git or looks like a hunk header lists the line.
+    ["lone-CR text after an LF section that starts with a commit header is listed by its line", sec("one.ts") + `commit 2\r${crSection("two.ts")}`, "partial", [outside(1, 7)], ["one.ts#0"]],
+    ["a whole git log -p file whose lines end in a lone carriage return (one input line) is listed by line 1", cr("commit 1", "Author: A <a@b>", "", "    msg", "") + crSection("one.ts"), "failed", [outside(1, 1)], []],
+    ["lone-CR text whose only matching piece is a diff --git line (a binary section) is listed by its line", sec("one.ts") + cr("commit 2", "diff --git a/i.png b/i.png", "Binary files a/i.png and b/i.png differ"), "partial", [outside(1, 7)], ["one.ts#0"]],
+    ["lone-CR diff -u text, whose only matching piece is its hunk header, before a git section is listed by its line", `${cr("--- a/two.ts", "+++ b/two.ts", "@@ -1 +1 @@", "-a", "+eval(two)")}\n${sec("one.ts")}`, "partial", [outside(1, 1)], ["one.ts#0"]],
+    ["lone-CR text after a rename-only LF section is listed by its line", L("diff --git a/o.ts b/n.ts", "similarity index 100%", "rename from o.ts", "rename to n.ts") + `commit 2\r${crSection("two.ts")}`, "failed", [outside(1, 5)], []],
+    ["lone-CR text that starts with a git header line after an LF diff --git line is listed by its line", sec("one.ts") + "diff --git a/x.ts b/x.ts\n" + cr("index 1111111..2222222 100644", "--- a/x.ts", "+++ b/x.ts", "@@ -1 +1 @@", "-a", "+eval(x)"), "partial", [outside(1, 8)], ["one.ts#0"]],
+    ["a git header line that holds a lone CR before an LF hunk refuses its section", L("diff --git a/x.ts b/x.ts", "index 1111111..2222222 100644\rcommit 2", "--- a/x.ts", "+++ b/x.ts", "@@ -1 +1 @@", "-a", "+eval(x)") + sec("two.ts"), "partial", [unread(1, 2, 1, 0)], ["two.ts#0"]],
     // Round B8, open item 5: every binary section is one gap, so a code file that .gitattributes marks binary is named.
     ["a Binary files section with no hunk, after a reviewed section, is one gap", sec("one.ts") + L("diff --git a/img.png b/img.png", "index 1111111..2222222 100644", "Binary files a/img.png and b/img.png differ"), "partial", [binaryFile(2)], ["one.ts#0"]],
     ["a GIT binary patch section with no hunk, after a reviewed section, is one gap", sec("one.ts") + L("diff --git a/img.png b/img.png", "new file mode 100644", "index 0000000..b61062a", "GIT binary patch", "literal 19", "acmeAS@N?(olHy`uVBq!ia0y~$Vg>*sQUc@v", "", "literal 0", "HcmV?d00001", ""), "partial", [binaryFile(2)], ["one.ts#0"]],
@@ -370,6 +379,19 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     const { report } = await run(git("diff-u") + sec("one.ts") + crSection("two.ts"));
     const ids = report.failedNodes.filter((n) => n.type === "diff").map((n) => n.nodeId);
     expect(ids).toEqual(["diff:0#0", "diff:0#1"]);
+  });
+
+  test("guard (round B9): real git log -p output with a CRLF commit message, or a lone CR inside a message line, is read as the LF output is", async () => {
+    const lf = git("git-log-p");
+    const message = (end: string): string => lf.split("\n").map((l) => (l.startsWith("    ") ? `${l}${end}` : l)).join("\n");
+    const read = (raw: string) => {
+      const diff = parseDiff(raw);
+      const { shown, gaps } = reviewableHunks(diff);
+      return { unplaced: diff.unplaced, loneCr: diff.loneCr, shown: shown.map((h) => `${h.file}#${h.hunkIndex}`), gaps: gaps.map((g) => g.reason) };
+    };
+    const want = read(lf);
+    expect(want.unplaced).toEqual([]);
+    for (const raw of [message("\r"), message("\rsecond half"), lf.replaceAll("\n", "\r\n")]) expect(read(raw)).toEqual(want);
   });
 
   test("git log -p --cc: the merge's combined hunk, read into no section, is listed by its line", async () => {

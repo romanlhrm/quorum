@@ -8,6 +8,14 @@ const GIT_HEADER = /^(?:old mode|new mode|index|similarity index|dissimilarity i
 // A hunk header of any format (unified, combined, context), behind indentation, `> ` quoting, a graph or colour codes.
 const HUNK_LIKE = /^(?:[\s>|]|\u001b\[[\d;]*m)*(?:@@+ -|\*{3} \d+(?:,\d+)? \*{4})/;
 
+/**
+ * The one test for text outside every hunk: the line looks like a hunk header, or, cut at each carriage return the
+ * trailing-CR strip left (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header.
+ */
+function unreadShape(line: string): boolean {
+  return line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));
+}
+
 /** Strip a leading `a/` or `b/` git prefix; map `/dev/null` to null. */
 function cleanPath(raw: string): string | null {
   const path = raw.trim();
@@ -30,7 +38,7 @@ export function parseDiff(raw: string): Diff {
   let i = 0;
   while (i < lines.length) {
     if (!FILE_HEADER.test(lines[i]!)) {
-      if (HUNK_LIKE.test(lines[i]!)) unplaced.push(i + 1);
+      if (unreadShape(lines[i]!)) unplaced.push(i + 1);
       i++;
       continue;
     }
@@ -84,6 +92,8 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
     else if (line.startsWith("Binary files") || line === "GIT binary patch") binary = true;
     else if (line.trim() !== "" && !GIT_HEADER.test(line)) pending.push(i + 1);
+    // Lone-CR text that starts with a header line is read as nothing too, after the header is read from it.
+    if (line.includes("\r") && pending.at(-1) !== i + 1) pending.push(i + 1);
 
     i++;
   }
@@ -106,7 +116,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
     i = cut ? next + 1 : next;
   }
 
-  const outside = pending.filter((n) => HUNK_LIKE.test(lines[n - 1]!));
+  const outside = pending.filter((n) => unreadShape(lines[n - 1]!));
   return { file: { oldPath, newPath, status, binary, hunks, unplaced }, next: i, outside };
 }
 

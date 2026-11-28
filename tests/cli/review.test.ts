@@ -641,6 +641,7 @@ describe("CLI: the exit-code table the README's exit-code paragraph states (C6-I
     ["a rename-only diff", ["diff --git a/old.ts b/new.ts", "similarity index 100%", "rename from old.ts", "rename to new.ts"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
     ["a mode-change-only diff", ["diff --git a/run.sh b/run.sh", "old mode 100644", "new mode 100755"], {}, { exit: 1, status: "-", report: "none", plannerCalls: 0 }],
     ["plain diff -u output, with no line starting diff --git", ["--- a/x.ts", "+++ b/x.ts", "@@ -1 +1 @@", "-a", "+b"], {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
+    ["a whole git log -p file whose lines end in a lone carriage return (one input line)", [["commit 1", "Author: A <a@b>", "", "    msg", "", ...text("a.ts")].join("\r")], {}, { exit: 1, status: "failed", report: "printed", plannerCalls: 0 }],
     ["one reviewable section and one binary section with no hunk", [...text("a.ts"), ...binaryNoHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "partial", report: "printed", plannerCalls: 1 }],
     ["one reviewable section and one binary section with a hunk", [...text("a.ts"), ...binaryWithHunk("img.png")], { planner: { items: [item("a.ts", 0, ["security"])] }, reviewer: () => finding }, { exit: 0, status: "partial", report: "printed", plannerCalls: 1 }],
     ["the planner selects nothing, no coverage gap", text("a.ts"), { planner: { items: [] } }, { exit: 0, status: "success", report: "printed", plannerCalls: 1 }],

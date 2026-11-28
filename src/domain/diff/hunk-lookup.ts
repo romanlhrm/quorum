@@ -35,7 +35,8 @@ function refusal(f: DiffFile, file: string | null, repeated: boolean): string | 
  * one file apart. So `(file, hunkIndex)` is unique and `hunkIndex` is the index in its section.
  * Every other hunk comes back as a gap: a section with a line the parser could not read, no path,
  * a repeated path, or binary. A binary section with no hunk is one gap, index 0.
- * Lines outside every hunk that look like a hunk header but were not read as one are one gap, section 0,
+ * Lines outside every hunk that look like a hunk header but were not read as one, or that hold lone-CR text with a
+ * piece that starts with `diff --git` or looks like a hunk header, are one gap, section 0,
  * and `diff --git` lines that hold a lone carriage return are one more, section 0 at the next index.
  */
 export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {

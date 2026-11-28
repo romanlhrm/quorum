@@ -45,14 +45,14 @@ export interface DiffFile {
   readonly hunks: Hunk[];
   /**
    * 1-based input lines inside this section the parser could not read: a line before a hunk header
-   * that is no git header line, or the line that ended a hunk while one of its counts was still open.
+   * that is no git header line or holds a lone CR, or the line that ended a hunk while one of its counts was still open.
    */
   readonly unplaced: number[];
 }
 
 export interface Diff {
   readonly files: DiffFile[];
-  /** 1-based input lines outside every hunk that look like a hunk header but were not read as one (another format, an indented, quoted or coloured diff, a combined diff). */
+  /** 1-based input lines outside every hunk that look like a hunk header but were not read as one (another format, an indented, quoted or coloured diff, a combined diff), or that hold lone-CR text with a piece that starts with `diff --git` or looks like a hunk header. */
   readonly unplaced: number[];
   /** 1-based input lines that start a `diff --git` section and still hold a carriage return: a section whose lines end in a lone CR, read as this one line. */
   readonly loneCr: number[];
