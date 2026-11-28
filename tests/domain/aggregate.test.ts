@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { aggregate, countVotes, dedupeWithinConcern } from "../../src/domain/agents/aggregate.ts";
+import { aggregate, countsAsVote, countVotes, dedupeWithinConcern } from "../../src/domain/agents/aggregate.ts";
 import type { AggregateInput } from "../../src/domain/agents/aggregate.ts";
 import type { Concern, Severity } from "../../src/domain/schemas/common.ts";
 import type { RawFinding } from "../../src/domain/schemas/finding.ts";
@@ -152,5 +152,47 @@ describe("aggregate", () => {
     const { ReviewReport } = await import("../../src/domain/schemas/report.ts");
     const report = aggregate({ ...base, items, failedNodes: [] });
     expect(ReviewReport.safeParse(report).success).toBe(true);
+  });
+});
+
+describe("who votes: every verdict at the location except refuted (A2-I6)", () => {
+  const base: Omit<AggregateInput, "items"> = {
+    runId: "run-votes",
+    diffSummary: { files: 1, hunks: 1 },
+    failedNodes: [],
+    coverage: { plannedTasks: 2, reviewedTasks: 2 },
+    cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+    latencyMs: 1,
+    tiering: {},
+    cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+  };
+  const X = { ...f("X", "correctness", 10, 10, "medium"), title: "Off by one" };
+  const Y = { ...f("Y", "security", 10, 10, "medium"), title: "Injection" };
+  const rows: Array<[string, VerifierVerdict, number, "keep-rule" | null]> = [
+    ["upheld at or above the threshold", v("Y", "upheld", 0.9), 2, null],
+    ["upheld below the threshold", v("Y", "upheld", 0.3), 2, null],
+    ["unverified (verifier failed)", v("Y", "upheld", 0, true), 2, null],
+    ["refuted", v("Y", "refuted", 0.95), 1, "keep-rule"],
+  ];
+  for (const [label, yVerdict, votes, droppedBy] of rows) {
+    test(`medium X upheld, Y of another concern on the same line ${label}: X has ${votes} vote(s)`, () => {
+      const report = aggregate({ ...base, items: [{ finding: X, verdict: v("X", "upheld", 0.9) }, { finding: Y, verdict: yVerdict }] });
+      const x = [...report.findings, ...report.droppedFindings].find((g) => g.id === "X")!;
+      expect(x.reviewerVotes).toBe(votes);
+      expect(x.droppedBy).toBe(droppedBy);
+    });
+  }
+
+  test("a refuted finding still counts its own concern, so the report stays valid", async () => {
+    const { ReviewReport } = await import("../../src/domain/schemas/report.ts");
+    const report = aggregate({ ...base, items: [{ finding: Y, verdict: v("Y", "refuted", 0.95) }] });
+    expect(report.droppedFindings.map((g) => [g.id, g.reviewerVotes, g.droppedBy])).toEqual([["Y", 1, "refuted"]]);
+    expect(ReviewReport.safeParse(report).success).toBe(true);
+  });
+
+  test("the predicate: unverified votes whatever its outcome says, refuted does not, upheld does", () => {
+    expect(countsAsVote(v("Y", "refuted", 0, true))).toBe(true);
+    expect(countsAsVote(v("Y", "refuted", 0.95))).toBe(false);
+    expect(countsAsVote(v("Y", "upheld", 0.3))).toBe(true);
   });
 });

@@ -43,9 +43,14 @@ export function dedupeWithinConcern(findings: RawFinding[]): RawFinding[] {
   return out;
 }
 
-/** How many DISTINCT review concerns flag a region overlapping this finding. */
+/** Who votes: any finding at the location unless the verifier refuted it. An unverified finding (the verifier failed) votes. */
+export function countsAsVote(verdict: VerifierVerdict): boolean {
+  return verdict.unverified || verdict.outcome !== "refuted";
+}
+
+/** How many DISTINCT review concerns flag a region overlapping this finding. A finding always counts its own concern. */
 export function countVotes(finding: RawFinding, all: RawFinding[]): number {
-  const concerns = new Set<string>();
+  const concerns = new Set<string>([finding.concern]);
   for (const other of all) {
     if (sameLocation(finding, other)) concerns.add(other.concern);
   }
@@ -80,12 +85,12 @@ function bySeverityThenLocation(a: VerifiedFinding, b: VerifiedFinding): number 
  * selected nothing is success. Never calls a model.
  */
 export function aggregate(input: AggregateInput): ReviewReport {
-  const all = input.items.map((i) => i.finding);
+  const voters = input.items.filter((i) => countsAsVote(i.verdict)).map((i) => i.finding);
   const kept: VerifiedFinding[] = [];
   const dropped: VerifiedFinding[] = [];
 
   for (const { finding, verdict } of input.items) {
-    const reviewerVotes = countVotes(finding, all);
+    const reviewerVotes = countVotes(finding, voters);
     const decision = decideKeep(verdict, finding, reviewerVotes, input.cfg);
     const verified: VerifiedFinding = { ...finding, verdict, keptBy: decision.keptBy, droppedBy: decision.droppedBy, reviewerVotes };
     (decision.keep ? kept : dropped).push(verified);

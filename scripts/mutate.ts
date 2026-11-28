@@ -106,6 +106,10 @@ const MUTS: M[] = [
   { id: "render-diff-gap-reason-as-plan-item", file: "src/render/report-markdown.ts", find: '  return "no hunk could be reviewed (see Coverage gaps)";', replace: '  return "every plan item was refused";' },
   { id: "cli-guard-ignores-gaps", file: "src/cli/review.ts", find: " && reviewable.gaps.length === 0) {", replace: ") {" },
   { id: "cli-guard-own-predicate", file: "src/cli/review.ts", find: "  if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {", replace: "  if (!diff.files.some((f) => !f.binary && f.hunks.length > 0)) {" },
+  // Who votes: every verdict at the location except refuted; a finding always counts its own concern.
+  { id: "vote-counts-refuted", file: "src/domain/agents/aggregate.ts", find: 'return verdict.unverified || verdict.outcome !== "refuted";', replace: "return true;" },
+  { id: "vote-unverified-refuted-not-counted", file: "src/domain/agents/aggregate.ts", find: 'return verdict.unverified || verdict.outcome !== "refuted";', replace: 'return verdict.outcome !== "refuted";' },
+  { id: "vote-own-concern-not-counted", file: "src/domain/agents/aggregate.ts", find: "new Set<string>([finding.concern])", replace: "new Set<string>()" },
 ];
 
 const root = join(import.meta.dir, "..");
