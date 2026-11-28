@@ -881,3 +881,51 @@ describe("CLI: every stderr line that can carry text from a file, an error or th
     expect({ bad: BAD.test(err), named: err.includes("not every case ran clean: ") }).toEqual({ bad: false, named: true });
   });
 });
+
+describe("CLI: a provider that rejects with a value that gives no text (break-it 5, BI5-B1 and BI5-B2)", () => {
+  test("three such values at three roles: the run degrades as for an Error, the failed node is listed, and no run says success with a task missing", async () => {
+    type Req = Parameters<LLMProvider["complete"]>[0];
+    // String() throws for the first; reading `message` throws for the second; the third's `message` is no string.
+    const values: [string, () => unknown][] = [
+      ["a null-prototype object", () => Object.create(null)],
+      ["an Error whose message getter throws", () => Object.defineProperty(new Error("x"), "message", { get() { throw new Error("getter"); } })],
+      ["an Error whose message is a number", () => Object.defineProperty(new Error("x"), "message", { value: 42 })],
+    ];
+    const roles: [string, (req: Req) => boolean][] = [
+      ["the planner", (req) => req.role === "planner"],
+      ["the security reviewer", (req) => req.role === "reviewer" && req.system.includes("specialising in security.")],
+      ["every verifier", (req) => req.role === "verifier"],
+    ];
+    const replay = new ReplayProvider("fixtures/llm");
+    const rows: unknown[] = [];
+    const want: unknown[] = [];
+    for (const [value, make] of values) {
+      for (const [role, hit] of roles) {
+        out = "";
+        err = "";
+        const provider: LLMProvider = { complete: (req, schema) => (hit(req) ? Promise.reject(make()) : replay.complete(req, schema)) };
+        const exit = await reviewMain(["examples/demo.diff"], {}, { provider });
+        const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+        if (tracePath !== undefined) rmSync(tracePath, { force: true });
+        const status = /\*\*Status:\*\* (\w+)/.exec(out)?.[1] ?? "(no report)";
+        const reviewed = /Reviewed (\d+) of (\d+) planned tasks/.exec(out);
+        rows.push({
+          case: `${value} at ${role}`,
+          exit,
+          status,
+          reviewed: reviewed?.slice(1, 3).join(" of ") ?? "-",
+          gaps: Number(/## Coverage gaps \((\d+)\)/.exec(out)?.[1] ?? 0),
+          reasonListed: out.includes("unknown error"),
+          kept: /## Findings \((?:\d+ issues?, from )?(\d+) kept/.exec(out)?.[1] ?? "-",
+          unverifiedMarks: out.split("unverified (verifier failed)").length - 1,
+          successWithATaskMissing: status === "success" && reviewed !== null && reviewed[1] !== reviewed[2],
+        });
+        const base = { case: `${value} at ${role}`, reasonListed: true, successWithATaskMissing: false };
+        if (role === "the planner") want.push({ ...base, exit: 1, status: "failed", reviewed: "-", gaps: 1, kept: "0", unverifiedMarks: 0 });
+        else if (role === "the security reviewer") want.push({ ...base, exit: 0, status: "partial", reviewed: "1 of 2", gaps: 1, kept: "2", unverifiedMarks: 0 });
+        else want.push({ ...base, exit: 0, status: "partial", reviewed: "2 of 2", gaps: 3, kept: "3", unverifiedMarks: 2 });
+      }
+    }
+    expect(rows).toEqual(want);
+  });
+});

@@ -64,7 +64,12 @@ function observe(provider: LLMProvider): { provider: LLMProvider; calls: CallMet
 }
 
 function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  try {
+    const m: unknown = e instanceof Error ? e.message : String(e);
+    return typeof m === "string" ? m : "unknown error";
+  } catch {
+    return "unknown error";
+  }
 }
 
 /**
@@ -192,6 +197,13 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
 
   if (fatal) throw fatal;
 
+  // A node the scheduler ended as anything but success, with no failure on record, is still a gap.
+  for (const n of reviewerNodes) {
+    if (n.status !== "success" && !failedNodes.some((f) => f.nodeId === n.id && f.type === "reviewer")) {
+      failedNodes.push({ nodeId: n.id, type: "reviewer", concern: n.task.concern, file: n.task.file, reason: "reviewer failed: no reason was recorded" });
+    }
+  }
+
   // Task order, not completion order: the survivor and its merged rationale go into the verifier prompt, a hash input.
   const deduped = dedupeWithinConcern(tasks.flatMap((t) => findingsByNode.get(t.id) ?? []));
 
@@ -230,6 +242,14 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   });
 
   if (fatal) throw fatal;
+
+  // A verifier node with no verdict on record keeps its finding unverified and is listed, as a failed verifier is.
+  for (const n of verifierNodes) {
+    if (!verdictByFinding.has(n.finding.id)) {
+      verdictByFinding.set(n.finding.id, { findingId: n.finding.id, outcome: "upheld", verifierConfidence: 0, reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: true });
+      failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });
+    }
+  }
 
   const items = deduped.map((finding) => ({ finding, verdict: verdictByFinding.get(finding.id)! }));
   return finish(items, failedNodes, { runId, diffSummary, coverage: { plannedTasks: tasks.length, reviewedTasks }, usage, tiering, cfg, runStart, clock, trace, record });

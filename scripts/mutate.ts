@@ -87,7 +87,7 @@ const MUTS: M[] = [
   // A partial run exits 0 and traces as partial; a reviewer fatal makes no verifier call.
   { id: "cli-exit-partial-is-1", file: "src/cli/review.ts", find: 'report.runStatus === "failed" ? 1 : 0', replace: 'report.runStatus !== "success" ? 1 : 0' },
   { id: "cli-partial-returns-before-report", file: "src/cli/review.ts", find: "  const { report, trace } = outcome;\n", replace: '  const { report, trace } = outcome;\n  if (report.runStatus === "partial") return 1;\n' },
-  { id: "reviewer-fatal-not-rethrown-before-verify", file: "src/domain/orchestrator.ts", find: "  if (fatal) throw fatal;\n\n  // Task order", replace: "\n  // Task order" },
+  { id: "reviewer-fatal-not-rethrown-before-verify", file: "src/domain/orchestrator.ts", find: "  if (fatal) throw fatal;\n\n  // A node the scheduler ended", replace: "\n  // A node the scheduler ended" },
   { id: "aggregator-trace-partial-as-success", file: "src/domain/orchestrator.ts", find: "      status: report.runStatus,", replace: '      status: report.runStatus === "partial" ? "success" : report.runStatus,' },
   // The parser: an empty line inside open counts is context, the "" after a final newline is no line, and a hunk records its counts.
   { id: "parse-no-blank-context", file: "src/domain/diff/parse-diff.ts", find: 'const marker = line === "" && open ? " " : line[0];', replace: "const marker = line[0];" },
@@ -323,6 +323,13 @@ const MUTS: M[] = [
   // Round B13, N-1: the verifier row and the sweep rows list kept findings first, then dropped ones, not one severity-sorted list.
   { id: "eval-verifier-row-sorted", file: "src/eval/run-eval.ts", find: "const verifierKept = combined.filter((vf) => survivesVerifier(vf.droppedBy));", replace: 'const SEV = ["critical", "high", "medium", "low", "info"]; const verifierKept = combined.filter((vf) => survivesVerifier(vf.droppedBy)).sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));' },
   { id: "eval-sweep-row-sorted", file: "src/eval/run-eval.ts", find: "  return combined.filter((vf) => decideKeep(vf.verdict, vf, vf.reviewerVotes, cfg).keep);", replace: '  const SEV = ["critical", "high", "medium", "low", "info"]; return combined.filter((vf) => decideKeep(vf.verdict, vf, vf.reviewerVotes, cfg).keep).sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));' },
+  // Round B14, BI5-B1 + BI5-B2: errMsg never throws and always returns a string; a node ended failed with nothing on record is listed.
+  { id: "errmsg-no-try", file: "src/domain/orchestrator.ts", find: '  } catch {\n    return "unknown error";\n  }', replace: "  } catch (x) {\n    throw x;\n  }" },
+  { id: "errmsg-no-string-check", file: "src/domain/orchestrator.ts", find: 'return typeof m === "string" ? m : "unknown error";', replace: "return m as string;" },
+  { id: "reviewer-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "reviewer", concern: n.task.concern, file: n.task.file, reason: "reviewer failed: no reason was recorded" });', replace: "" },
+  { id: "reviewer-backstop-ignores-record", file: "src/domain/orchestrator.ts", find: 'n.status !== "success" && !failedNodes.some((f) => f.nodeId === n.id && f.type === "reviewer")', replace: 'n.status !== "success"' },
+  { id: "verifier-backstop-no-verdict", file: "src/domain/orchestrator.ts", find: 'verdictByFinding.set(n.finding.id, { findingId: n.finding.id, outcome: "upheld", verifierConfidence: 0, reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: true });', replace: "" },
+  { id: "verifier-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });', replace: "" },
 ];
 
 const root = join(import.meta.dir, "..");

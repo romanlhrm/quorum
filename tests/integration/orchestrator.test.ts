@@ -475,3 +475,44 @@ describe("runReview: the aggregator trace of a partial run", () => {
     expect(trace.find((r) => r.type === "aggregator")?.status).toBe("partial");
   });
 });
+
+describe("runReview: a node the scheduler ended failed with nothing on record is still listed (BI5-B1, BI5-B2 backstops)", () => {
+  /** The counter clock, except that its `n`th call throws. */
+  function clockThrowingOnCall(n: number): Clock {
+    let calls = 0;
+    let t = 0;
+    return {
+      now: () => {
+        calls += 1;
+        if (calls === n) throw new Error(`clock call ${n}`);
+        return (t += 1000);
+      },
+    };
+  }
+  // Calls 1 to 3: the run's start, the planner's start and end. Then each node's `start`, read before its `try`, in node order.
+  // The failure handlers read the clock only after the failure is on record, so a throw there needs no backstop.
+
+  test("a reviewer whose start throws (call 5, the security reviewer) is listed: partial, 1 of 2, one gap", async () => {
+    const { report } = await runReview(diff, { ...deps(), clock: clockThrowingOnCall(5) });
+    expect(report.runStatus).toBe("partial");
+    expect(report.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 1 });
+    expect(report.failedNodes).toEqual([{ nodeId: "t:app.ts#0:security", type: "reviewer", concern: "security", file: "app.ts", reason: "reviewer failed: no reason was recorded" }]);
+  });
+
+  test("a verifier whose start throws (call 8: calls 6 and 7 are the reviewers' ends) keeps its finding unverified and is listed", async () => {
+    const { report } = await runReview(diff, { ...deps(), clock: clockThrowingOnCall(8) });
+    expect(report.runStatus).toBe("partial");
+    expect(report.failedNodes).toEqual([{ nodeId: "v:t:app.ts#0:correctness#0", type: "verifier", concern: "correctness", file: "app.ts", reason: "verifier failed: no reason was recorded" }]);
+    expect(report.findings.map((f) => [f.concern, f.verdict.unverified, f.keptBy.includes("unverified-fallback")])).toEqual([
+      ["correctness", true, true],
+      ["security", false, false],
+    ]);
+  });
+
+  test("a reviewer whose failure handler's clock throws (call 5) is listed once, with its own reason", async () => {
+    const planItems = [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }];
+    const provider = scripted({ planItems, failOn: (req) => req.role === "reviewer" });
+    const { report } = await runReview(diff, { ...deps(), provider, clock: clockThrowingOnCall(5) });
+    expect(report.failedNodes).toEqual([{ nodeId: "t:app.ts#0:security", type: "reviewer", concern: "security", file: "app.ts", reason: "scripted failure for reviewer" }]);
+  });
+});
