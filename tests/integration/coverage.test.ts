@@ -272,7 +272,6 @@ describe("coverage: the deferred half of I5", () => {
     const inputs: Record<string, string> = {
       "truncated mid-hunk": t("t.ts", "@@ -1,50 +1,50 @@", " a", "-b", "+B"),
       "body past header counts": t("o.ts", "@@ -1,2 +1,2 @@", " a", "-b", "+B", "+extra()"),
-      "cut before the final -/+ pair": t("c.ts", "@@ -1,3 +1,3 @@", " a", " b"),
       "format-patch trailer after the last hunk": simple + L("-- ", "2.43.0"),
     };
     for (const [name, raw] of Object.entries(inputs)) {
@@ -345,10 +344,10 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["git diff during a merge conflict, after a git section, is listed by its @@@ line", sec("one.ts") + git("conflict-git-diff"), "partial", [outside(1, 11)], ["one.ts#0"]],
     ["a first hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1,2 +1,2@@", " a", "-b", "+eval(w)") + sec("two.ts"), "partial", [outside(1, 4)], ["two.ts#0"]],
     ["a second hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1 +1 @@", "-a", "+b", "@@ -9,2 +9,2@@", " a", "-b", "+eval(w)"), "partial", [outside(1, 7)], ["w.ts#0"]],
-    ["a tab-indented line mid-body refuses the section (it was the deferred pin's row)", L("diff --git a/t.ts b/t.ts", "--- a/t.ts", "+++ b/t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"), "failed", [unread(1, 6, 1, 0)], []],
-    ["a word diff line in an add-only hunk refuses the section", L("diff --git a/n.ts b/n.ts", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,2 @@", "{+eval(n)+}", "+b") + sec("two.ts"), "partial", [unread(1, 5, 1, 0)], ["two.ts#0"]],
+    ["a tab-indented line mid-body refuses the section (it was the deferred pin's row)", L("diff --git a/t.ts b/t.ts", "--- a/t.ts", "+++ b/t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"), "failed", [unread(2, 4, 1, 0)], []],
+    ["a word diff line in an add-only hunk refuses the section", L("diff --git a/n.ts b/n.ts", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,2 @@", "{+eval(n)+}", "+b") + sec("two.ts"), "partial", [unread(2, 4, 1, 0)], ["two.ts#0"]],
     ["a blank line between two hunks of a section is not an unread line", L("diff --git a/b.ts b/b.ts", "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-a", "+b", "", "@@ -5 +5 @@", "-c", "+eval(b)"), "success", [], ["b.ts#0", "b.ts#1"]],
-    ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [unread(7, 6, 1, 0), unread(7, 6, 1, 1), unread(1, 26, 2, 0), binaryFile(5), unread(1, 46, 7, 0)], []],
+    ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [unread(9, 5, 1, 0), unread(9, 5, 1, 1), unread(2, 25, 2, 0), binaryFile(5), unread(2, 45, 7, 0)], []],
     // Round B8, open item 3: a section whose lines end in a lone CR sits whole inside its diff --git line.
     ["a section whose lines end in a lone carriage return, after an LF section, is listed by its diff --git line", sec("one.ts") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
     ["a file whose lines all end in a lone carriage return is listed by its first line", crSection("one.ts"), "failed", [loneCr(1, 1)], []],
@@ -367,6 +366,11 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["a GIT binary patch section with no hunk, after a reviewed section, is one gap", sec("one.ts") + L("diff --git a/img.png b/img.png", "new file mode 100644", "index 0000000..b61062a", "GIT binary patch", "literal 19", "acmeAS@N?(olHy`uVBq!ia0y~$Vg>*sQUc@v", "", "literal 0", "HcmV?d00001", ""), "partial", [binaryFile(2)], ["one.ts#0"]],
     ["a binary-only diff lists its section, and nothing is reviewed", L("diff --git a/app.ts b/app.ts", "index 1111111..2222222 100644", "Binary files a/app.ts and b/app.ts differ"), "failed", [binaryFile(1)], []],
     ["git diff --binary: the GIT binary patch section is listed", git("git-diff-binary"), "partial", [binaryFile(5)], ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0"]],
+    // Round B10, C-1: git never prints a text hunk with no + and no - line, so a parsed hunk with none refuses its section.
+    ["git diff --word-diff on an indented hunk: its changed line is not reviewed as context", git("git-diff-word-deep"), "failed", [unread(1, 5, 1, 0)], []],
+    ["git diff --word-diff-regex=. on an indented hunk: its changed line is not reviewed as context", git("git-diff-word-regex"), "failed", [unread(1, 5, 1, 0)], []],
+    ["a hunk cut before its final -/+ pair holds no changed line and refuses its section (was a deferred pin's row)", L("diff --git a/c.ts b/c.ts", "--- a/c.ts", "+++ b/c.ts", "@@ -1,3 +1,3 @@", " a", " b"), "failed", [unread(1, 4, 1, 0)], []],
+    ["a context-only hunk after a changed one refuses the whole section", L("diff --git a/k.ts b/k.ts", "--- a/k.ts", "+++ b/k.ts", "@@ -1 +1 @@", "-a", "+eval(k)", "@@ -9,2 +9,2 @@", " x", " y") + sec("two.ts"), "partial", [unread(1, 7, 1, 0), unread(1, 7, 1, 1)], ["two.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
@@ -406,6 +410,15 @@ describe("coverage: text the parser could not read (design review 2)", () => {
       const diff = parseDiff(git(name));
       const { report } = await run(git(name));
       expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ") && !g.startsWith("binary file ")) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
+    }
+  });
+
+  test("guard (round B10, C-1): real git diff -w, -b --ignore-blank-lines, -W and -U0 outputs show every hunk, with no gap", async () => {
+    const want: Record<string, number> = { "git-diff-ignore-all-space": 3, "git-diff-ignore-space-change-blank-lines": 2, "git-diff-function-context": 5, "git-diff-U0-whitespace": 7 };
+    for (const [name, hunks] of Object.entries(want)) {
+      const parsed = parseDiff(git(name)).files.reduce((n, f) => n + f.hunks.length, 0);
+      const { report, shown } = await run(git(name));
+      expect({ name, status: report.runStatus, gaps: diffGaps(report), parsed, shown: shown.length }).toEqual({ name, status: "success", gaps: [], parsed: hunks, shown: hunks });
     }
   });
 });

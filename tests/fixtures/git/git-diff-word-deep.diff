@@ -1,0 +1,12 @@
+diff --git a/deep.ts b/deep.ts
+index 21893e3..6032085 100644
+--- a/deep.ts
++++ b/deep.ts
+@@ -4,7 +4,7 @@ export function deep(xs: number[]): number {
+    if (x > 0) {
+      const y = x * 2;
+      const z = y + 1;
+      const w = z - [-3;-]{+4;+}
+      total += w;
+      const v = total % 7;
+      if (v === 3) {

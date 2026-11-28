@@ -1,0 +1,34 @@
+diff --git a/eof.ts b/eof.ts
+index 9e55dd9..781d5f3 100644
+--- a/eof.ts
++++ b/eof.ts
+@@ -2 +2 @@ const a = 1;
+-const b = 2;
++const b = 2;
+\ No newline at end of file
+diff --git a/tabs.ts b/tabs.ts
+index 927cbf0..f015401 100644
+--- a/tabs.ts
++++ b/tabs.ts
+@@ -2 +2 @@ function t() {
+-    return 1;
++	return 1;
+diff --git a/x.ts b/x.ts
+index ea80c28..96c1692 100644
+--- a/x.ts
++++ b/x.ts
+@@ -14 +14 @@ export function a() {
+-  const sp = 1 + 2;
++  const sp  =  1 +   2;
+@@ -31 +31 @@ export function b() {
+-  const eol = 1;
++  const eol = 1;   
+@@ -48 +48 @@ export function c() {
+-  // note one
++  // note two
+@@ -82,0 +83,2 @@ export function e() {
++
++
+@@ -100 +102 @@ export function f() {
+-  const real = 1;
++  const real = 2;

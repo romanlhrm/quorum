@@ -112,6 +112,8 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
     pending = [];
     const { hunk, next, cut } = parseHunk(lines, i, m);
     hunks.push(hunk);
+    // Git never prints a text hunk with no + and no - line (a word diff of an indented block reads as one): refuse.
+    if (!hunk.lines.some((l) => l.kind !== "context")) unplaced.push(i + 1);
     if (cut) unplaced.push(next + 1);
     i = cut ? next + 1 : next;
   }
