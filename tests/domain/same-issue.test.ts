@@ -109,6 +109,14 @@ describe("sameIssue is the same title, ignoring only case and whitespace (B5, cl
   });
 });
 
+describe("whitespace is what JavaScript's \\s matches, the zero-width U+FEFF included (C7-O6, README Limitations)", () => {
+  test("a U+FEFF between two words is one space; so is a U+FEFF beside a space", () => {
+    for (const t of ["SQL\u{feff}injection", "SQL \u{feff}injection", "\u{feff}SQL injection"]) {
+      expect({ t, same: sameIssue(issue(t, 3, 3), issue("SQL injection", 3, 3)) }).toEqual({ t, same: true });
+    }
+  });
+});
+
 describe("there is no title prefix rule (B5, class S)", () => {
   test("'SQL', 'SQL injection' and 'SQL error': none is the same issue as another", () => {
     const [a, b, c] = [issue("SQL", 3, 3), issue("SQL injection", 3, 3), issue("SQL error", 3, 3)] as const;

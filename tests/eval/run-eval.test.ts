@@ -189,3 +189,34 @@ describe("runEval", () => {
     expect(table).toContain("then keep rule: precision 40% → 60% (gain), recall 40% → 60% (gain)");
   });
 });
+
+describe("defect matching is greedy, in the order the findings are listed (D2-I1, README Limitations)", () => {
+  // Two security defects in m.ts at lines 10 and 14. One security reviewer returns x at 12 and y at 8 (tolerance 3).
+  const defects = [10, 14].map((l, i) => ({ defectId: `d${i}`, file: "m.ts", lineStart: l, lineEnd: l, type: "t", concern: "security" as const, severity: "high" as const, note: "" }));
+  const m = parseDiff(`diff --git a/m.ts b/m.ts\nindex 1111111..2222222 100644\n--- a/m.ts\n+++ b/m.ts\n@@ -0,0 +1,20 @@\n${Array.from({ length: 20 }, (_, i) => `+line ${i + 1}`).join("\n")}\n`);
+  const scripted = (severityOfX: string): LLMProvider => ({
+    async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+      const out =
+        req.role === "planner"
+          ? { items: [{ file: "m.ts", hunkIndex: 0, concerns: ["security"], reason: "r" }] }
+          : req.role === "reviewer"
+            ? { findings: [{ lineStart: 12, lineEnd: 12, severity: severityOfX, title: "x", rationale: "because", suggestedFix: null, confidence: 0.9 }, { lineStart: 8, lineEnd: 8, severity: "high", title: "y", rationale: "because", suggestedFix: null, confidence: 0.9 }] }
+            : { outcome: "upheld", confidence: 0.9, reasoning: "rsn" };
+      return { parsed: schema.parse(out), raw: JSON.stringify(out), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+    },
+  });
+  const score = async (severityOfX: string) => {
+    let t = 0;
+    const r = await runEval([{ name: "two", diff: m, truth: { kind: "defect", defects } }], { provider: scripted(severityOfX), cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, concurrency: 2, clock: { now: () => (t += 1) } }, 3);
+    const s = r.withoutVerifier;
+    return { tp: s.tp, fp: s.fp, missed: s.missed };
+  };
+
+  test("x critical, so listed first: the defect at 10 takes x, and y at 8 is out of reach of 14 (TP 1, FP 1, missed 1)", async () => {
+    expect(await score("critical")).toEqual({ tp: 1, fp: 1, missed: 1 });
+  });
+
+  test("x medium, so listed after y: the defect at 10 takes y, and the one at 14 takes x (TP 2, FP 0, missed 0)", async () => {
+    expect(await score("medium")).toEqual({ tp: 2, fp: 0, missed: 0 });
+  });
+});

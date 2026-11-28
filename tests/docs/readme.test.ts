@@ -265,8 +265,8 @@ describe("README claims about the committed data", () => {
 });
 
 describe("no file under src reaches the network, except the one SDK import that builds the live client (What it does, 1; C6 O2)", () => {
-  // A fetch call, the SDK import, or an http, https, http2, net, tls or dgram import (static, dynamic or require, with or without node:).
-  const network = /\bfetch\s*\(|@anthropic-ai\/sdk|(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](?:node:)?(?:https?|http2|net|tls|dgram)(?:\/[\w./-]*)?["']/;
+  // A fetch call, a WebSocket, Bun's connect, listen or udpSocket call, the SDK import, or an http, https, http2, net, tls or dgram import (static, dynamic or require, with or without node:).
+  const network = /\bfetch\s*\(|\bWebSocket\s*\(|\bBun\.(?:connect|listen|udpSocket)\s*\(|@anthropic-ai\/sdk|(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](?:node:)?(?:https?|http2|net|tls|dgram)(?:\/[\w./-]*)?["']/;
   // Allowed: make-provider.ts imports the SDK. It is the one place the Anthropic client is built, and only for PROVIDER=live or record.
   const SDK_IMPORT = 'import Anthropic from "@anthropic-ai/sdk";';
   const allowed = (file: string, text: string): string => (/[\\/]make-provider\.ts$/.test(file) ? text.replace(SDK_IMPORT, "") : text);
@@ -276,6 +276,15 @@ describe("no file under src reaches the network, except the one SDK import that 
       expect({ s, caught: network.test(s) }).toEqual({ s, caught: true });
     }
     for (const s of ["const prefetch = 1;", 'import { z } from "zod";', 'import { a } from "./http-helpers.ts";', 'const url = "https://example.com";']) {
+      expect({ s, caught: network.test(s) }).toEqual({ s, caught: false });
+    }
+  });
+
+  test("the pattern also catches a WebSocket and Bun's own sockets, and lets look-alikes through (C7-O1)", () => {
+    for (const s of ['const ws = new WebSocket("wss://x");', "await Bun.connect({ hostname: h, port: 1, socket })", "Bun.listen ({ hostname: h, port: 1, socket })", "const u = await Bun.udpSocket({})"]) {
+      expect({ s, caught: network.test(s) }).toEqual({ s, caught: true });
+    }
+    for (const s of ["const myWebSocketish = 1;", "Bun.connected = true;", "const listen = Bun.listenerCount;"]) {
       expect({ s, caught: network.test(s) }).toEqual({ s, caught: false });
     }
   });
@@ -309,5 +318,23 @@ describe("README exit codes (C6-I1)", () => {
       expect(text).toContain(sentence);
     }
     expect(text).not.toContain("A planner that selects nothing is a `success`");
+  });
+});
+
+describe("each node's trace record carries its parents (What it does, 5; D3-I2)", () => {
+  test("in the demo trace: the planner none, each reviewer the planner, each verifier the reviewer that raised its finding, the aggregator every verifier", async () => {
+    let t = 0;
+    const { trace } = await runReview(loadDiff("examples/demo.diff"), { provider: new ReplayProvider("fixtures/llm"), cfg: DEFAULT_KEEP, concurrency: DEFAULT_CONCURRENCY, runId: "readme-parents", clock: { now: () => (t += 1) } });
+    const parents = Object.fromEntries(trace.map((r) => [r.nodeId, r.parentNodeIds]));
+    expect(parents).toEqual({
+      planner: [],
+      "t:src/users.ts#0:security": ["planner"],
+      "t:src/users.ts#0:correctness": ["planner"],
+      "v:t:src/users.ts#0:security#0": ["t:src/users.ts#0:security"],
+      "v:t:src/users.ts#0:correctness#0": ["t:src/users.ts#0:correctness"],
+      "v:t:src/users.ts#0:correctness#1": ["t:src/users.ts#0:correctness"],
+      aggregator: ["v:t:src/users.ts#0:security#0", "v:t:src/users.ts#0:correctness#0", "v:t:src/users.ts#0:correctness#1"],
+    });
+    expect(readFileSync(README, "utf8")).toContain("parents");
   });
 });

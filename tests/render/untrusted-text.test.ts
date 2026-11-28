@@ -104,6 +104,8 @@ const PAYLOADS: Array<[string, string]> = [
   ["a plus list at the start", "+ item"],
   ["an ordered list at the start", "1. item"],
   ["an ordered list with a parenthesis at the start", "1) item"],
+  ["a nine-digit ordered list at the start (D3-I3)", "123456789. item"],
+  ["a nine-digit ordered list with a parenthesis at the start (D3-I3)", "123456789) item"],
   ["an image", "![x](https://example.com/a.png)"],
   ["a rule at the start", "***"],
   ["a rule of underscores", "___"],
@@ -350,6 +352,16 @@ describe("a backslash at the end of an inline field cannot escape the marker tha
       expect(blocks(html)).toEqual(plainBlocks);
     });
   }
+});
+
+describe("the ordered-list marker escape covers a number of one to nine digits (D3-I3; README, the escape list)", () => {
+  test("nine digits before . or ) are escaped at the start of a rationale; ten, which open no list in CommonMark, print as the code has them", () => {
+    expect(reportWith("rationale", "123456789. item")).toContain("\n123456789\\. item\n");
+    expect(reportWith("rationale", "123456789) item")).toContain("\n123456789\\) item\n");
+    expect(reportWith("rationale", "1234567890. item")).toContain("\n1234567890. item\n");
+    expect(md.html("1234567890. item")).not.toContain("<ol");
+    expect(md.html("123456789. item")).toContain("<ol");
+  });
 });
 
 describe("a character reference in untrusted text prints as written (D3-M2)", () => {

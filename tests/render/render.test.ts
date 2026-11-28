@@ -382,3 +382,26 @@ describe("the program prints no em dash", () => {
     expect(trace).not.toContain("\u{2014}");
   });
 });
+
+describe("a group's line shows its first finding's lines, kept-by reasons and votes, and the highest verifier confidence (D3-I1, D3-M4, D2-M7; README Limitations)", () => {
+  // Two same-titled findings on overlapping lines from two concerns: one issue in the report, led by the first.
+  const member = (id: string, concern: RawFinding["concern"], lineStart: number, lineEnd: number, confidence: number) => ({
+    finding: { ...finding(id, "high", lineStart), concern, file: "a.ts", lineEnd, title: "Same" },
+    verdict: { ...verdict(id, "upheld"), verifierConfidence: confidence },
+  });
+  const render = (items: ReturnType<typeof member>[]): string[] =>
+    renderReportMarkdown(aggregate({ runId: "r", diffSummary: { files: 1, hunks: 1 }, items, failedNodes: [], cost: { inputTokens: 0, outputTokens: 0, usd: 0 }, latencyMs: 0, tiering: {}, cfg: { confidenceThreshold: 0.6, voteFloor: 2 }, coverage: { plannedTasks: 2, reviewedTasks: 2 } }))
+      .split("\n")
+      .filter((l) => l.startsWith("### ") || l.startsWith("_Kept by "));
+
+  test("the heading shows the first finding's lines, not the last member's", () => {
+    expect(render([member("1", "security", 10, 12, 0.9), member("2", "correctness", 11, 14, 0.9)])[0]).toBe("### 🟠 high · a.ts:10–12 · security + correctness");
+  });
+
+  test("the confidence shown is the highest among the members, whichever finding leads", () => {
+    const lowLeader = render([member("1", "security", 10, 12, 0.7), member("2", "correctness", 11, 14, 0.95)]);
+    const highLeader = render([member("1", "security", 10, 12, 0.95), member("2", "correctness", 11, 14, 0.7)]);
+    expect(lowLeader[1]).toBe("_Kept by verifier, votes>=2, high-severity · 2 vote(s) · verifier upheld (0.95) · reported by 2 reviewers, shown once_");
+    expect(highLeader[1]).toBe(lowLeader[1]);
+  });
+});
