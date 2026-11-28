@@ -9,7 +9,7 @@ import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provid
 import { TruthManifest } from "../domain/schemas/eval.ts";
 import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
-import { internalError } from "./internal-error.ts";
+import { errorLabel, internalError } from "./internal-error.ts";
 
 const DATASET_DIR = "eval/dataset";
 const BASELINE_PATH = "eval/baseline.json";
@@ -39,6 +39,11 @@ async function run(
   env: Record<string, string | undefined>,
   deps: { provider?: LLMProvider },
 ): Promise<number> {
+  const unknown = argv.find((a) => a !== "--write-baseline");
+  if (unknown !== undefined) {
+    process.stderr.write(`usage: eval [--write-baseline]   (unknown argument: ${unknown})\n`);
+    return 2;
+  }
   let mode: ReturnType<typeof resolveMode>;
   try {
     mode = resolveMode(env);
@@ -76,12 +81,18 @@ async function run(
   // A case that did not run clean must neither pass nor become the baseline: the paid recording pass would publish a degraded run.
   const unclean = result.perCase.filter((c) => c.runStatus !== "success");
   const writeBaseline = argv.includes("--write-baseline");
+  // The table goes out first: a baseline that cannot be written costs the write, never the table.
+  process.stdout.write(renderEvalTable(result));
   if (writeBaseline && unclean.length === 0) {
     const path = env["BASELINE_PATH"] ?? BASELINE_PATH;
-    writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
+    try {
+      writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
+    } catch (e) {
+      process.stderr.write(`cannot write the baseline to ${path} (${errorLabel(e)})\n`);
+      return 2;
+    }
     process.stderr.write(`baseline written to ${path}\n`);
   }
-  process.stdout.write(renderEvalTable(result));
   process.stderr.write(`\n${cases.length} case(s) · provider=${mode}\n`);
   if (unclean.length > 0) {
     const named = unclean.map((c) => `${c.name} (${c.runStatus})`).join(", ");

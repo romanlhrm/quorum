@@ -10,6 +10,7 @@ import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { main as evalMain } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
+import { errorLabel } from "../../src/cli/internal-error.ts";
 import { FatalProviderError, type LLMProvider } from "../../src/domain/ports/llm-provider.ts";
 import { renderEvalTable } from "../../src/render/eval-table.ts";
 
@@ -308,9 +309,10 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     expectOneSafeLine();
   });
 
-  test("eval main(): --write-baseline into a path that is a directory", async () => {
-    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: dir })).toBe(4);
-    expectOneSafeLine();
+  test("eval main(): --write-baseline into a path that is a directory is a usage error, exit 2, after the table is printed (C2-N5)", async () => {
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: dir })).toBe(2);
+    expect(err).toBe(`cannot write the baseline to ${dir} (EISDIR)\n`);
+    expect(out).toStartWith("## Eval scoreboard");
   });
 
   test("review main(): a message that cannot name a path is shown", async () => {
@@ -331,6 +333,68 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     };
     expect(await reviewMain(["examples/demo.diff"], {}, deps)).toBe(4);
     expect(err).toBe("internal error (Error): first line\n");
+  });
+
+  test("eval main(): an unexpected throw (the provider cannot be built) is exit 4", async () => {
+    const deps = {
+      get provider(): LLMProvider {
+        throw new TypeError("no provider today");
+      },
+    };
+    await expect(evalMain([], {}, deps)).resolves.toBe(4);
+    expect(err).toBe("internal error (TypeError): no provider today\n");
+  });
+
+  test("the label shows an error code only when it looks like one, and never a path (C2-N1)", async () => {
+    const withCode = (code: string) => Object.assign(new Error("x"), { code });
+    const throwing = (e: Error) => ({
+      get provider(): LLMProvider {
+        throw e;
+      },
+    });
+    await expect(reviewMain(["examples/demo.diff"], {}, throwing(withCode("C:\\Users\\someone")))).resolves.toBe(4);
+    expect(err).toBe("internal error (Error): x\n");
+    err = "";
+    const named = new Error("x");
+    named.name = "C:/Users/someone";
+    await expect(reviewMain(["examples/demo.diff"], {}, throwing(named))).resolves.toBe(4);
+    expect(err).toBe("internal error (unknown): x\n");
+    expect(errorLabel(withCode("EISDIR"))).toBe("EISDIR");
+    expect(errorLabel(withCode("ERR_INVALID_ARG_TYPE"))).toBe("ERR_INVALID_ARG_TYPE");
+    expect(errorLabel(withCode("eisdir"))).toBe("Error");
+    const twoLines = new Error("x");
+    twoLines.name = "Error\nsecond";
+    expect(errorLabel(twoLines)).toBe("unknown");
+  });
+
+  test("an error whose message getter throws still gives one line and exit 4 (C2-N4)", async () => {
+    const e = new Error("x");
+    Object.defineProperty(e, "message", {
+      get(): string {
+        throw new Error("getter");
+      },
+    });
+    const deps = {
+      get provider(): LLMProvider {
+        throw e;
+      },
+    };
+    await expect(reviewMain(["examples/demo.diff"], {}, deps)).resolves.toBe(4);
+    expect(err).toBe("internal error (unknown)\n");
+  });
+});
+
+describe("eval: an unknown argument is a usage error (T10-M3)", () => {
+  test("a misspelt --write-baseline exits 2 with one stderr line naming it, prints no table and writes nothing", async () => {
+    const path = join(dir, "baseline.json");
+    for (const argv of [["--write-baselin"], ["--write-baseline", "extra"]]) {
+      err = "";
+      expect(await evalMain(argv, { BASELINE_PATH: path }), argv.join(" ")).toBe(2);
+      expect(err.trimEnd().split("\n"), argv.join(" ")).toHaveLength(1);
+      expect(err, argv.join(" ")).toContain(argv.at(-1)!);
+    }
+    expect(out).toBe("");
+    expect(existsSync(path)).toBe(false);
   });
 });
 

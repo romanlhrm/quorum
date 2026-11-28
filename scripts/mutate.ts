@@ -124,6 +124,15 @@ const MUTS: M[] = [
   { id: "failure-reason-planner-ignored", file: "src/domain/agents/aggregate.ts", find: "  if (planner) return planner.reason;\n", replace: "" },
   { id: "failure-reason-ignores-reviewed", file: "src/domain/agents/aggregate.ts", find: " || coverage.reviewedTasks > 0) return null;", replace: ") return null;" },
   { id: "survives-verifier-keeps-low-confidence", file: "src/domain/schemas/verdict.ts", find: 'return droppedBy !== "refuted" && droppedBy !== "low-confidence";', replace: 'return droppedBy !== "refuted";' },
+  // The CLIs: an unknown eval argument is usage, the error label names no path, internalError never throws,
+  // the recorder never writes a negative latency, and the eval prints its table before a baseline write that may fail (usage).
+  { id: "eval-unknown-arg-accepted", file: "src/cli/eval.ts", find: "  if (unknown !== undefined) {", replace: "  if (false) {" },
+  { id: "error-label-any-code", file: "src/cli/internal-error.ts", find: " && /^[A-Z][A-Z0-9_]*$/.test(e.code) ?", replace: " ?" },
+  { id: "error-label-path-shown", file: "src/cli/internal-error.ts", find: 'return /[\\\\/\\r\\n]/.test(label) ? "unknown" : label;', replace: "return label;" },
+  { id: "internal-error-may-throw", file: "src/cli/internal-error.ts", find: '    line = "internal error (unknown)";', replace: '    throw new Error("internal error escaped");' },
+  { id: "recorder-negative-latency", file: "src/adapters/llm/recording-provider.ts", find: "latencyMs: Math.max(0, result.latencyMs),", replace: "latencyMs: result.latencyMs," },
+  { id: "eval-baseline-write-error-not-usage", file: "src/cli/eval.ts", find: "      process.stderr.write(`cannot write the baseline to ${path} (${errorLabel(e)})\\n`);\n      return 2;", replace: "      throw e;" },
+  { id: "eval-table-after-baseline", file: "src/cli/eval.ts", find: "  process.stdout.write(renderEvalTable(result));\n  if (writeBaseline && unclean.length === 0) {\n    const path = env[\"BASELINE_PATH\"] ?? BASELINE_PATH;\n    try {\n      writeFileSync(path, `${JSON.stringify(result, null, 2)}\\n`);\n    } catch (e) {\n      process.stderr.write(`cannot write the baseline to ${path} (${errorLabel(e)})\\n`);\n      return 2;\n    }\n    process.stderr.write(`baseline written to ${path}\\n`);\n  }\n", replace: "  if (writeBaseline && unclean.length === 0) {\n    const path = env[\"BASELINE_PATH\"] ?? BASELINE_PATH;\n    try {\n      writeFileSync(path, `${JSON.stringify(result, null, 2)}\\n`);\n    } catch (e) {\n      process.stderr.write(`cannot write the baseline to ${path} (${errorLabel(e)})\\n`);\n      return 2;\n    }\n    process.stderr.write(`baseline written to ${path}\\n`);\n  }\n  process.stdout.write(renderEvalTable(result));\n" },
 ];
 
 const root = join(import.meta.dir, "..");
