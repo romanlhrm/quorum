@@ -296,7 +296,7 @@ describe("coverage: the deferred half of I5", () => {
     const { seen, report } = await run(raw);
     expect(seen.reviewer).toHaveLength(1);
     expect(seen.reviewer.some((u) => u.includes("eval(c)"))).toBe(false);
-    expect({ gaps: diffGaps(report), status: report.runStatus }).toEqual({ gaps: [], status: "success" });
+    expect({ gaps: diffGaps(report), status: report.runStatus }).toEqual({ gaps: ["2 line(s) outside every hunk hold text that was not read (a diff or hunk header in another form, or text that is not UTF-8), first at input line 10: not reviewed"], status: "partial" });
   });
 });
 
@@ -327,33 +327,33 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   const rows: Array<[string, string, "success" | "partial" | "failed", string[], string[]]> = [
     ["a byte order mark before the first diff --git line is not part of the diff", "\uFEFF" + sec("one.ts") + sec("two.ts"), "success", [], ["one.ts#0", "two.ts#0"]],
     ["a byte order mark before real git diff output: every hunk is reviewed", "\uFEFF" + git("git-diff"), "partial", [binaryFile(5)], ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0"]],
-    ["plain diff -u output before a git section is listed by its @@ line", git("diff-u") + sec("two.ts"), "partial", [outside(1, 3)], ["two.ts#0"]],
-    ["diff -ru output before a git section is listed by its @@ line", git("diff-ru") + sec("two.ts"), "partial", [outside(1, 5)], ["two.ts#0"]],
+    ["plain diff -u output before a git section is listed by its @@ line", git("diff-u") + sec("two.ts"), "partial", [outside(5, 1)], ["two.ts#0"]],
+    ["diff -ru output before a git section is listed by its @@ line", git("diff-ru") + sec("two.ts"), "partial", [outside(7, 1)], ["two.ts#0"]],
     ["diff -ru output after a git section refuses that section, so its hunk is not reviewed as one.ts", sec("one.ts") + git("diff-ru"), "failed", [unread(4, 7, 1, 0), unread(4, 7, 1, 1)], []],
     ["svn diff output after a git section refuses that section", sec("one.ts") + unifiedSvn, "failed", [unread(4, 7, 1, 0), unread(4, 7, 1, 1)], []],
     ["hg diff output (no --git) after a git section refuses that section", sec("one.ts") + hgPlain, "failed", [unread(3, 7, 1, 0), unread(3, 7, 1, 1)], []],
-    ["a context diff (diff -c) after a git section is listed by its hunk line", sec("one.ts") + git("diff-c"), "partial", [outside(1, 10)], ["one.ts#0"]],
-    ["a space before diff --git", " " + sec("one.ts") + sec("two.ts"), "partial", [outside(1, 4)], ["two.ts#0"]],
-    ["a tab before diff --git", "\t" + sec("one.ts") + sec("two.ts"), "partial", [outside(1, 4)], ["two.ts#0"]],
-    ["a > quoted diff after a git section", sec("zero.ts") + indent(sec("one.ts"), "> "), "partial", [outside(1, 10)], ["zero.ts#0"]],
-    ["a coloured diff (git diff --color to a file)", git("git-diff-color"), "failed", [outside(4, 5)], []],
-    ["a coloured section after a plain one", sec("one.ts") + `${ESC}[1mdiff --git a/two.ts b/two.ts${ESC}[m\n${ESC}[36m@@ -1 +1 @@${ESC}[m\n${ESC}[31m-a${ESC}[m\n${ESC}[32m+eval(two)${ESC}[m\n`, "partial", [outside(1, 8)], ["one.ts#0"]],
-    ["a combined-diff hunk (@@@) inside a diff --git section", L("diff --git a/m.ts b/m.ts", "--- a/m.ts", "+++ b/m.ts", "@@@ -1,1 -1,1 +1,1 @@@", "- a", " -b", "++eval(m)") + sec("two.ts"), "partial", [outside(1, 4)], ["two.ts#0"]],
-    ["a diff --cc section (git show of a merge commit)", git("git-show-merge"), "failed", [outside(1, 12)], []],
-    ["a diff --cc section before a git section", git("git-show-merge") + sec("two.ts"), "partial", [outside(1, 12)], ["two.ts#0"]],
-    ["a diff --cc section after a git section", sec("one.ts") + git("git-show-merge"), "partial", [outside(1, 18)], ["one.ts#0"]],
-    ["git diff during a merge conflict, after a git section, is listed by its @@@ line", sec("one.ts") + git("conflict-git-diff"), "partial", [outside(1, 11)], ["one.ts#0"]],
-    ["a first hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1,2 +1,2@@", " a", "-b", "+eval(w)") + sec("two.ts"), "partial", [outside(1, 4)], ["two.ts#0"]],
-    ["a second hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1 +1 @@", "-a", "+b", "@@ -9,2 +9,2@@", " a", "-b", "+eval(w)"), "partial", [outside(1, 7)], ["w.ts#0"]],
-    ["a tab-indented line mid-body refuses the section (it was the deferred pin's row)", L("diff --git a/t.ts b/t.ts", "--- a/t.ts", "+++ b/t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"), "failed", [unread(2, 4, 1, 0)], []],
-    ["a word diff line in an add-only hunk refuses the section", L("diff --git a/n.ts b/n.ts", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,2 @@", "{+eval(n)+}", "+b") + sec("two.ts"), "partial", [unread(2, 4, 1, 0)], ["two.ts#0"]],
+    ["a context diff (diff -c) after a git section is listed by its hunk line", sec("one.ts") + git("diff-c"), "partial", [outside(7, 7)], ["one.ts#0"]],
+    ["a space before diff --git", " " + sec("one.ts") + sec("two.ts"), "partial", [outside(5, 2)], ["two.ts#0"]],
+    ["a tab before diff --git", "\t" + sec("one.ts") + sec("two.ts"), "partial", [outside(5, 2)], ["two.ts#0"]],
+    ["a > quoted diff after a git section", sec("zero.ts") + indent(sec("one.ts"), "> "), "partial", [outside(6, 7)], ["zero.ts#0"]],
+    ["a coloured diff (git diff --color to a file)", git("git-diff-color"), "failed", [outside(37, 1)], []],
+    ["a coloured section after a plain one", sec("one.ts") + `${ESC}[1mdiff --git a/two.ts b/two.ts${ESC}[m\n${ESC}[36m@@ -1 +1 @@${ESC}[m\n${ESC}[31m-a${ESC}[m\n${ESC}[32m+eval(two)${ESC}[m\n`, "partial", [outside(4, 7)], ["one.ts#0"]],
+    ["a combined-diff hunk (@@@) inside a diff --git section", L("diff --git a/m.ts b/m.ts", "--- a/m.ts", "+++ b/m.ts", "@@@ -1,1 -1,1 +1,1 @@@", "- a", " -b", "++eval(m)") + sec("two.ts"), "partial", [outside(3, 4)], ["two.ts#0"]],
+    ["a diff --cc section (git show of a merge commit)", git("git-show-merge"), "failed", [outside(7, 8)], []],
+    ["a diff --cc section before a git section", git("git-show-merge") + sec("two.ts"), "partial", [outside(7, 8)], ["two.ts#0"]],
+    ["a diff --cc section after a git section", sec("one.ts") + git("git-show-merge"), "partial", [outside(7, 14)], ["one.ts#0"]],
+    ["git diff during a merge conflict, after a git section, is listed by its @@@ line", sec("one.ts") + git("conflict-git-diff"), "partial", [outside(9, 7)], ["one.ts#0"]],
+    ["a first hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1,2 +1,2@@", " a", "-b", "+eval(w)") + sec("two.ts"), "partial", [outside(3, 4)], ["two.ts#0"]],
+    ["a second hunk header with no space before its closing @@", L("diff --git a/w.ts b/w.ts", "--- a/w.ts", "+++ b/w.ts", "@@ -1 +1 @@", "-a", "+b", "@@ -9,2 +9,2@@", " a", "-b", "+eval(w)"), "partial", [outside(3, 7)], ["w.ts#0"]],
+    ["a tab-indented line mid-body refuses the section (it was the deferred pin's row)", L("diff --git a/t.ts b/t.ts", "--- a/t.ts", "+++ b/t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"), "failed", [outside(2, 7), unread(2, 4, 1, 0)], []],
+    ["a word diff line in an add-only hunk refuses the section", L("diff --git a/n.ts b/n.ts", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,2 @@", "{+eval(n)+}", "+b") + sec("two.ts"), "partial", [outside(1, 6), unread(2, 4, 1, 0)], ["two.ts#0"]],
     ["a blank line between two hunks of a section is not an unread line", L("diff --git a/b.ts b/b.ts", "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-a", "+b", "", "@@ -5 +5 @@", "-c", "+eval(b)"), "success", [], ["b.ts#0", "b.ts#1"]],
-    ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [unread(9, 5, 1, 0), unread(9, 5, 1, 1), unread(2, 25, 2, 0), binaryFile(5), unread(2, 45, 7, 0)], []],
+    ["git diff --word-diff: no hunk is reviewed as an empty or partial body", git("git-diff-word"), "failed", [outside(7, 14), unread(9, 5, 1, 0), unread(9, 5, 1, 1), unread(2, 25, 2, 0), binaryFile(5), unread(2, 45, 7, 0)], []],
     // Round B8, open item 3: a section whose lines end in a lone CR sits whole inside its diff --git line.
     ["a section whose lines end in a lone carriage return, after an LF section, is listed by its diff --git line", sec("one.ts") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
     ["a file whose lines all end in a lone carriage return is listed by its first line", crSection("one.ts"), "failed", [loneCr(1, 1)], []],
     ["a lone-CR section after an LF section that ends in CRLF is listed too", sec("one.ts").replaceAll("\n", "\r\n") + crSection("two.ts"), "partial", [loneCr(1, 7)], ["one.ts#0"]],
-    ["a hunk-header-shaped line outside every hunk and a lone-CR section are two gaps", git("diff-u") + sec("one.ts") + crSection("two.ts"), "partial", [outside(1, 3), loneCr(1, 14)], ["one.ts#0"]],
+    ["a hunk-header-shaped line outside every hunk and a lone-CR section are two gaps", git("diff-u") + sec("one.ts") + crSection("two.ts"), "partial", [outside(5, 1), loneCr(1, 14)], ["one.ts#0"]],
     // Round B9: outside every hunk, a line that holds a lone CR is cut at each one; a piece that starts with diff --git or looks like a hunk header lists the line.
     ["lone-CR text after an LF section that starts with a commit header is listed by its line", sec("one.ts") + `commit 2\r${crSection("two.ts")}`, "partial", [outside(1, 7)], ["one.ts#0"]],
     ["a whole git log -p file whose lines end in a lone carriage return (one input line) is listed by line 1", cr("commit 1", "Author: A <a@b>", "", "    msg", "") + crSection("one.ts"), "failed", [outside(1, 1)], []],
@@ -377,18 +377,23 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["real git diff output with UTF-16LE text appended (a PowerShell 5 >> redirect) lists the appended text by its first line", git("git-diff-then-utf16le-append"), "partial", [outside(20, 139)], MIXED_SHOWN],
     ["a git section followed by UTF-16BE text lists that text by its first line", sec("one.ts") + Buffer.from(sec("two.ts"), "utf16le").swap16().toString("utf8"), "partial", [outside(6, 7)], ["one.ts#0"]],
     // Round B10, I-3: the binary marker is only what git prints, so a message line that starts with "Binary files" is not one.
-    ["git log -p --format=%B whose message line starts with Binary files, after a mode-only section, lists no binary file", git("git-log-p-message-binary-files"), "success", [], ["nonl.ts#0", "app.ts#0"]],
+    ["git log -p --format=%B whose message line starts with Binary files, after a mode-only section, lists no binary file", git("git-log-p-message-binary-files"), "partial", [outside(4, 1)], ["nonl.ts#0", "app.ts#0"]],
     // Round B10, I-2 (named, not silent): a message line that is a column-0 hunk header, after another commit's last hunk, is read as a hunk of that file, and that whole section is listed.
-    ["git log -p --format=%B whose older commit's message holds a column-0 hunk header: the newer commit's section is listed", git("git-log-p-message-hunk-header"), "partial", [unread(3, 11, 1, 0), unread(3, 11, 1, 1)], ["my file.ts#0"]],
+    ["git log -p --format=%B whose older commit's message holds a column-0 hunk header: the newer commit's section is listed", git("git-log-p-message-hunk-header"), "partial", [outside(1, 1), unread(3, 11, 1, 0), unread(3, 11, 1, 1)], ["my file.ts#0"]],
     ["git format-patch --stdout whose second patch body holds a column-0 hunk header: the first patch's section is listed", git("format-patch-series-message-hunk-header"), "partial", [unread(7, 24, 1, 0), unread(7, 24, 1, 1)], ["my file.ts#0"]],
     // Round B10, M-3: the | quoting prefix of a hunk header.
-    ["a | quoted diff after a git section", sec("zero.ts") + indent(sec("one.ts"), "| "), "partial", [outside(1, 10)], ["zero.ts#0"]],
+    ["a | quoted diff after a git section", sec("zero.ts") + indent(sec("one.ts"), "| "), "partial", [outside(6, 7)], ["zero.ts#0"]],
     ["a NUL inside a UTF-8 hunk body is reviewed (M-7)", L("diff --git a/z.ts b/z.ts", "--- a/z.ts", "+++ b/z.ts", "@@ -1 +1 @@", "-a", "+const s = \"\u0000\";"), "success", [], ["z.ts#0"]],
     // Round B12, C-N2 + I-N3: a line regex reads U+2028, U+2029 (and, in the binary marker, a CR) as text.
     ["git -c core.quotePath=false diff: each binary section whose name holds U+2028 or U+2029 is listed (C-N2)", git("git-diff-quotepath-false-binary"), "partial", [binaryFile(1), binaryFile(2), binaryFile(3), binaryFile(4)], ["other.ts#0"]],
     ["git diff of a file whose function line holds U+2028: git's hunk header is read and its hunk reviewed (I-N3)", git("git-diff-u2028-in-function-line"), "success", [], ["e2.js#0"]],
     // Round B12, M-N1: the binary marker's left anchor.
     ["a message line that ends in differ, after a hunkless section, lists no binary file (M-N1)", L("diff --git a/o.ts b/n.ts", "similarity index 100%", "rename from o.ts", "rename to n.ts", "", "commit 2222222222222222222222222222222222222222", "Author: A <a@b>", "Date:   Thu Jan 1 00:00:00 1970 +0000", "", "    The old and new names differ", "") + sec("two.ts"), "success", [], ["two.ts#0"]],
+    // Round B12, C-N1: outside every hunk, a line that is not text git prints there by default joins the outside gap.
+    ["git diff --submodule=log: the Submodule line after a section is listed, so the run is never success (C-N1)", git("git-diff-submodule-log"), "partial", [outside(1, 8)], ["other.ts#0"]],
+    ["git diff --submodule=log of a submodule bump alone: the Submodule line is listed (C-N1)", git("git-diff-submodule-log-alone"), "failed", [outside(1, 1)], []],
+    ["git -c diff.submodule=log diff: the Submodule line is listed (C-N1)", git("git-diff-config-submodule-log"), "partial", [outside(1, 8)], ["other.ts#0"]],
+    ["git diff --submodule=diff: the Submodule line is listed and both hunks are still shown (an accepted cost)", git("git-diff-submodule-diff"), "partial", [outside(1, 8)], ["other.ts#0", "sub/s.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
@@ -427,17 +432,41 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   test("git log -p --cc: the merge's combined hunk, read into no section, is listed by its line", async () => {
     const { report } = await run(git("git-log-p-cc"));
     expect(report.runStatus).toBe("partial");
-    expect(diffGaps(report)[0]).toBe(outside(1, 40));
+    expect(diffGaps(report)[0]).toBe(outside(7, 36));
   });
 
   test("real git, format-patch and log outputs list no line the parser could not read", async () => {
-    const names = ["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-copy-break", "git-diff-no-prefix", "git-diff-U0", "git-diff-gitlink", "git-log-p-message-binary-files", "git-diff-mode-and-content", "git-diff-B-rewrite"];
+    // Round B12: the outputs whose message text is not indented moved to their own test below this one.
+    const names = ["git-show", "git-log-p", "git-diff-binary", "git-diff-stat-p", "git-diff-copy-break", "git-diff-no-prefix", "git-diff-U0", "git-diff-gitlink", "git-diff-mode-and-content", "git-diff-B-rewrite"];
     // Round B10, I-3: a binary gap is filtered only for an output that holds a binary file.
-    const holdsBinary = new Set(["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-no-prefix", "git-diff-U0"]);
+    const holdsBinary = new Set(["git-show", "git-log-p", "git-diff-binary", "git-diff-stat-p", "git-diff-no-prefix", "git-diff-U0"]);
     for (const name of names) {
       const diff = parseDiff(git(name));
       const { report } = await run(git(name));
       expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ") && !(holdsBinary.has(name) && g.startsWith("binary file "))) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
+    }
+  });
+
+  test("real git format-patch and log --format=%B outputs whose message text is not indented: one outside gap, the same hunks shown (round B12, an accepted cost)", async () => {
+    const want: Record<string, [string, string[]]> = {
+      "git-log-p-format-B": [outside(10, 1), ["sub#0", "b.ts#0", "a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0", "c.ts#0", "run.sh#0"]],
+      "format-patch-series": [outside(3, 6), ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0", "b.ts#0"]],
+      "format-patch-cover": [outside(5, 6), ["a.ts#0", "a.ts#1", "\"b/caf\\303\\251.ts\"#0", "sp ace.ts#0", "b.ts#0"]],
+      "git-log-p-message-binary-files": [outside(4, 1), ["nonl.ts#0", "app.ts#0"]],
+    };
+    for (const [name, [gap, shownLabels]] of Object.entries(want)) {
+      const diff = parseDiff(git(name));
+      const { report, shown } = await run(git(name));
+      const outsideGaps = report.failedNodes.filter((n) => n.nodeId === "diff:0#0").map((n) => n.reason);
+      expect({ name, status: report.runStatus, sections: diff.files.filter((f) => f.unplaced.length > 0).length, outsideGaps, shown: shown.map((b) => b.label) }).toEqual({ name, status: "partial", sections: 0, outsideGaps: [gap], shown: shownLabels });
+    }
+  });
+
+  test("guard (round B12): default git diff, git show, git log -p, git stash show -p, git format-patch with no body and git diff --binary place every line outside hunks", async () => {
+    for (const name of ["git-diff", "git-show", "git-log-p", "git-stash-show-p", "format-patch-no-body-binary", "git-diff-binary"]) {
+      const diff = parseDiff(git(name));
+      const { report } = await run(git(name));
+      expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ") && !g.startsWith("binary file ")) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
     }
   });
 

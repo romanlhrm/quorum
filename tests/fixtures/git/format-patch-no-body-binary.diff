@@ -1,0 +1,55 @@
+From 06349b0274fb5417c70d5b67e710a7566c45bf61 Mon Sep 17 00:00:00 2001
+From: T <t@example.invalid>
+Date: Fri, 2 Jan 2026 10:16:00 +0000
+Subject: [PATCH] Binary changes
+
+---
+ img.png   | Bin 20 -> 20 bytes
+ new.bin   | Bin 0 -> 20 bytes
+ old.bin   | Bin 20 -> 0 bytes
+ secret.ts | Bin 24 -> 24 bytes
+ 4 files changed, 0 insertions(+), 0 deletions(-)
+ create mode 100644 new.bin
+ delete mode 100644 old.bin
+
+diff --git a/img.png b/img.png
+index c49c329d8ba11b0bdc4ccbe4584b279aaf4a7f31..01d3f35c7befca842fee50ecd7a561cb91e41ce4 100644
+GIT binary patch
+literal 20
+ZcmeAS@N?(olHy`uVBlq929oUm82}*c0>S_Q
+
+literal 20
+ZcmeAS@N?(olHy`uVBlqB0+Q_i82}*N0>A(O
+
+diff --git a/new.bin b/new.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..0746c8d76e3f271d96f50dee591b601afa0b5482
+GIT binary patch
+literal 20
+ZcmeAS@N?(olHy`uVBlqC1Cs3j82}*}0>}UW
+
+literal 0
+HcmV?d00001
+
+diff --git a/old.bin b/old.bin
+deleted file mode 100644
+index 1e87bddce360375427be89598eeff8fcc11acedf..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 20
+YcmeAS@N?(olHy`uVBqBhk?j8&03lTZ&;S4c
+
+diff --git a/secret.ts b/secret.ts
+index fc3b8b65474019d419ebebd55babd423f7719712..f03bd8a715e50670fa1e4239b1654e7cb886c75b 100644
+GIT binary patch
+delta 9
+Qcmb1;m>|NEq;Aax00^1^rvLx|
+
+delta 9
+Qcmb1;m>|NEsBX;#00@==rT_o{
+
+-- 
+2.46.0.windows.1
+

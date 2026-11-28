@@ -1,0 +1,9 @@
+diff --git a/other.ts b/other.ts
+index ac648be..15a410d 100644
+--- a/other.ts
++++ b/other.ts
+@@ -1 +1 @@
+-export const o = 1;
++export const o = 2;
+Submodule sub 583e4b3..eb14ad1:
+  > sub two

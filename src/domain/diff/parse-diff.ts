@@ -8,14 +8,22 @@ const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@([^\r]*)$/;
 const GIT_HEADER = /^(?:old mode|new mode|index|similarity index|dissimilarity index|copy from|copy to) /;
 // A hunk header of any format (unified, combined, context), behind indentation, `> ` quoting, a graph or colour codes.
 const HUNK_LIKE = /^(?:[\s>|]|\u001b\[[\d;]*m)*(?:@@+ -|\*{3} \d+(?:,\d+)? \*{4})/;
+// The patch body git prints after `GIT binary patch`: `literal N`, `delta N`, and base85 lines.
+const BINARY_BODY = /^(?:(?:literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+)$/;
+// The text git itself prints outside file sections in its default formats (git log -p, git show, git format-patch):
+// an indented line (a message, a diffstat, a continuation), a commit or tag header, a mail header, the `---` and
+// `-- ` separators, a version line, and a one-line commit header.
+const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d+[.\w]*$|[0-9a-f]{7,40} )/;
 
 /**
  * The one test for text outside every hunk: the line holds U+0000 (text that is not UTF-8, such as UTF-16 appended
  * by a shell redirect), looks like a hunk header, or, cut at each carriage return the trailing-CR strip left
- * (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header.
+ * (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header. Past those, a non-blank line
+ * is unread unless it is text git itself prints there (`BETWEEN`).
  */
 function unreadShape(line: string): boolean {
-  return line.includes("\u0000") || line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece));
+  if (line.includes("\u0000") || line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece))) return true;
+  return line.trim() !== "" && !BETWEEN.test(line);
 }
 
 /** Strip a leading `a/` or `b/` git prefix; map `/dev/null` to null. */
@@ -60,6 +68,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
   let newPath: string | null = null;
   let status: FileStatus = "modified";
   let binary = false;
+  let binaryBody = false; // after a `GIT binary patch` line, until a line that is not of its body
   const hunks: Hunk[] = [];
   const unplaced: number[] = [];
   // Lines read as nothing since the last header or hunk line: inside this section when a hunk
@@ -92,8 +101,13 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       newPath = cleanPath(line.slice("rename to ".length));
     } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
-    else if (/^Binary files .* and .* differ$/s.test(line) || line === "GIT binary patch") binary = true;
-    else if (line.trim() !== "" && !GIT_HEADER.test(line)) pending.push(i + 1);
+    else if (/^Binary files .* and .* differ$/s.test(line)) binary = true;
+    else if (line === "GIT binary patch") binary = binaryBody = true;
+    else if (binaryBody && (line.trim() === "" || BINARY_BODY.test(line))) binaryBody = true;
+    else if (line.trim() !== "" && !GIT_HEADER.test(line)) {
+      binaryBody = false;
+      pending.push(i + 1);
+    }
     // Lone-CR text that starts with a header line is read as nothing too, after the header is read from it.
     if (line.includes("\r") && pending.at(-1) !== i + 1) pending.push(i + 1);
 
