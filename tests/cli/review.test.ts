@@ -408,3 +408,29 @@ describe("eval: a case whose run is not success gives exit 1 and no baseline", (
     expect(err).not.toContain("clean-one (");
   });
 });
+
+describe("CLI: a partial run exits 0", () => {
+  test("review main(): every finding rejected as outside its hunk gives Status partial, exit 0, and a partial aggregator trace", async () => {
+    const provider: LLMProvider = {
+      async complete(req, schema) {
+        const parsed =
+          req.role === "planner"
+            ? { items: [{ file: "partial.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }] }
+            : { findings: [{ lineStart: 900, lineEnd: 900, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] };
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    const path = join(dir, "partial.diff");
+    writeFileSync(path, ["diff --git a/partial.ts b/partial.ts", "--- a/partial.ts", "+++ b/partial.ts", "@@ -1,2 +1,2 @@", " const a = 1;", "-const b = 1;", "+const b = 2;", ""].join("\n"));
+    expect(await reviewMain([path], {}, { provider })).toBe(0);
+    expect(out).toContain("**Status:** partial");
+    const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+    expect(tracePath).toBeDefined();
+    try {
+      const records = readFileSync(tracePath!, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string; status: string });
+      expect(records.find((r) => r.type === "aggregator")?.status).toBe("partial");
+    } finally {
+      rmSync(tracePath!, { force: true });
+    }
+  });
+});

@@ -365,3 +365,30 @@ describe("runReview: dedupe reads the findings in task order, not in reviewer co
     expect(b.hunkIndexes).toEqual([0]);
   });
 });
+
+describe("runReview: a fatal error in the reviewer phase stops the run before any verifier call", () => {
+  test("the security reviewer is fatal while the correctness reviewer returns a finding: rejects, zero verifier calls", async () => {
+    const isSecurity = (req: LlmRequest): boolean => req.role === "reviewer" && req.system.includes("specialising in security");
+    let siblingCalls = 0;
+    let verifierCalls = 0;
+    const provider = scripted({
+      failOn: isSecurity,
+      error: (m) => new FatalProviderError(m),
+      onRequest: (req) => {
+        if (req.role === "reviewer" && !isSecurity(req)) siblingCalls += 1;
+        if (req.role === "verifier") verifierCalls += 1;
+      },
+    });
+    await expect(runReview(diff, { ...deps(), provider })).rejects.toBeInstanceOf(FatalProviderError);
+    expect(siblingCalls).toBe(1);
+    expect(verifierCalls).toBe(0);
+  });
+});
+
+describe("runReview: the aggregator trace of a partial run", () => {
+  test("a finding refused for its location makes the run partial, and the aggregator record says partial", async () => {
+    const { report, trace } = await runReview(diff, { ...deps(), provider: scripted({ reviewerLine: 900 }) });
+    expect(report.runStatus).toBe("partial");
+    expect(trace.find((r) => r.type === "aggregator")?.status).toBe("partial");
+  });
+});
