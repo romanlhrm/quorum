@@ -21,6 +21,55 @@ describe("one home for location and identity", () => {
   });
 });
 
+describe("one home for location and identity: no inline second definition (A2-I5)", () => {
+  const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")].filter((f) => !/[\\/]same-issue\.ts$/.test(f));
+  // A relational comparison between the line ranges of two different objects (the same object's start and end may be compared).
+  const rangeCompare = /\b((?:\w+\.)*\w+)\.line(?:Start|End)\b[^;&|?<>=]*?(?:<=|>=|<|>)[^;&|?]*?\b(?!\1\.line)(?:\w+\.)*\w+\.line(?:Start|End)\b/;
+  // A title folded, trimmed, rewritten or compared.
+  const titleNorm =
+    /\.title\s*\??\.\s*(?:toLowerCase|toLocaleLowerCase|toUpperCase|toLocaleUpperCase|normalize|replace|replaceAll|trim|trimStart|trimEnd|localeCompare|startsWith|endsWith|includes)\s*\(|\.title\s*[!=]==?|[!=]==?\s*(?:\w+\.)*title\b/;
+  // Allowed: the matcher's defect check, which compares a finding with a planted defect within a tolerance.
+  const allowed = (file: string, text: string): string =>
+    /[\\/]matcher\.ts$/.test(file) ? text.split("f.lineStart - tolerance <= d.lineEnd &&\n    d.lineStart <= f.lineEnd + tolerance").join("") : text;
+
+  test("the patterns catch an inline second definition and let the one-object and allowed lines through", () => {
+    const second = [
+      "grp.some((o) => o.file === f.file && o.lineStart <= f.lineEnd && f.lineStart <= o.lineEnd && o.title.toLowerCase() === f.title.toLowerCase())",
+      'const same = (a: FindingLike, b: FindingLike) => a.file === b.file && a.lineStart <= b.lineEnd && b.lineStart <= a.lineEnd && a.title.trim().toLowerCase() === b.title.trim().toLowerCase() && a.title.trim() !== "";',
+      "Math.max(a.lineStart, b.lineStart) <= Math.min(a.lineEnd, b.lineEnd)",
+      "node.finding.lineEnd >= other.finding.lineStart",
+      "a.lineEnd > b.lineStart",
+    ];
+    for (const s of second) expect({ s, caught: rangeCompare.test(s) }).toEqual({ s, caught: true });
+    for (const s of ["a.title === b.title", "x.title.toLowerCase()", "f.title?.normalize()", "if (t === f.title) return;", "a.title.startsWith(b.title)"]) {
+      expect({ s, caught: titleNorm.test(s) }).toEqual({ s, caught: true });
+    }
+    const fine = [
+      '.refine((f) => f.lineStart <= f.lineEnd, { message: "lineStart must be <= lineEnd" });',
+      "hunk.lines.some((l) => l.newLineNo !== null && l.newLineNo >= f.lineStart && l.newLineNo <= f.lineEnd);",
+      "return f.lineStart === f.lineEnd ? `${f.file}:${f.lineStart}` : `${f.file}:${f.lineStart}-${f.lineEnd}`;",
+      "return a.lineStart - b.lineStart;",
+      "lineEnd: Math.max(existing.lineEnd, finding.lineEnd),",
+    ];
+    for (const s of fine) expect({ s, caught: rangeCompare.test(s) }).toEqual({ s, caught: false });
+    for (const s of ["title: f.title,", "inputSummary: node.finding.title,", "`**${f.title}**`"]) {
+      expect({ s, caught: titleNorm.test(s) }).toEqual({ s, caught: false });
+    }
+    const matcher = "    f.lineStart - tolerance <= d.lineEnd &&\n    d.lineStart <= f.lineEnd + tolerance\n";
+    expect(rangeCompare.test(matcher)).toBe(true);
+    expect(rangeCompare.test(allowed("src/eval/matcher.ts", matcher))).toBe(false);
+    expect(rangeCompare.test(allowed("src/render/report-markdown.ts", matcher))).toBe(true);
+  });
+
+  test("only same-issue.ts compares two line ranges or normalises a title (the matcher's defect check apart)", () => {
+    expect(srcFiles.length).toBeGreaterThan(20);
+    for (const file of srcFiles) {
+      const text = allowed(file, readFileSync(file, "utf8"));
+      expect({ file, compares: rangeCompare.test(text), normalises: titleNorm.test(text) }).toEqual({ file, compares: false, normalises: false });
+    }
+  });
+});
+
 describe("one enumeration of reviewable hunks", () => {
   const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")].filter((f) => !/[\\/](parse-diff|hunk-lookup)\.ts$/.test(f));
   // A read of a section's hunks or binary flag: property access, element access or destructuring.

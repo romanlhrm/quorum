@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { aggregate } from "../../src/domain/agents/aggregate.ts";
-import { renderReportMarkdown } from "../../src/render/report-markdown.ts";
+import { groupSameIssue, renderReportMarkdown } from "../../src/render/report-markdown.ts";
 import { renderTraceSummary } from "../../src/render/trace-summary.ts";
 import type { RawFinding } from "../../src/domain/schemas/finding.ts";
 import type { TraceRecord } from "../../src/domain/schemas/trace.ts";
@@ -268,4 +268,62 @@ describe("renderReportMarkdown groups the same issue seen by two concerns", () =
     expect(md).toContain("security + correctness");
     expect(md).toContain("2 issues, from 3 kept findings");
   });
+});
+
+describe("report grouping: a finding joins a group only when it is the same issue as every member", () => {
+  const at = (id: string, concern: RawFinding["concern"], lineStart: number, lineEnd: number, title: string): RawFinding => ({
+    ...finding(id, "high", lineStart),
+    concern,
+    lineEnd,
+    title,
+    file: "a.ts",
+  });
+  const kept = (fs: RawFinding[], unverified: string[] = []) =>
+    aggregate({
+      runId: "run-group",
+      diffSummary: { files: 1, hunks: 1 },
+      items: fs.map((x) => ({
+        finding: x,
+        verdict: { ...verdict(x.id, "upheld"), verifierConfidence: unverified.includes(x.id) ? 0 : 0.95, unverified: unverified.includes(x.id) },
+      })),
+      failedNodes: [],
+      cost: { inputTokens: 1, outputTokens: 1, usd: 0 },
+      latencyMs: 1,
+      tiering: {},
+      cfg: { confidenceThreshold: 0.6, voteFloor: 2 },
+      coverage: { plannedTasks: 3, reviewedTasks: 3 },
+    });
+  const A = at("A", "security", 10, 12, "SQL injection");
+  const B = at("B", "correctness", 12, 14, "SQL injection");
+  const C = at("C", "performance", 14, 16, "SQL injection");
+
+  test("a chain A~B~C where A and C do not overlap is two issues, and C's location is printed (A2-M1)", () => {
+    const md = renderReportMarkdown(kept([A, B, C]));
+    expect(md).toContain("## Findings (2 issues, from 3 kept findings)");
+    expect(md.match(/^### .*a\.ts:14–16/gm)).toHaveLength(1);
+  });
+
+  test("the middle finding first: A joins B, C overlaps B but not A, so C stands alone (A2-M1)", () => {
+    const vf = (x: RawFinding) => ({ ...x, verdict: verdict(x.id, "upheld"), keptBy: ["verifier"], droppedBy: null, reviewerVotes: 3 });
+    expect(groupSameIssue([B, A, C].map(vf)).map((g) => g.map((x) => x.id))).toEqual([["B", "A"], ["C"]]);
+  });
+
+  test("a prefix title and a punctuation-only difference each group through the shared rule (A2-I5)", () => {
+    const prefix = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL injection"), at("q", "correctness", 5, 5, "SQL injection via the id parameter")]));
+    expect(prefix.match(/^### /gm)).toHaveLength(1);
+    expect(prefix).toContain("security + correctness");
+    const punct = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL-injection!"), at("q", "correctness", 5, 5, "sql injection")]));
+    expect(punct.match(/^### /gm)).toHaveLength(1);
+    expect(punct).toContain("security + correctness");
+  });
+
+  for (const order of ["unverified first", "unverified second"] as const) {
+    test(`a group with an unverified member shows the mark with its count and no twin's verdict (A2-I4, ${order})`, () => {
+      const U = at("U", "security", 11, 11, "SQL injection");
+      const W = at("W", "correctness", 11, 11, "SQL injection");
+      const md = renderReportMarkdown(kept(order === "unverified first" ? [U, W] : [W, U], ["U"]));
+      expect(md).toContain("⚠️ 1 of 2 unverified (verifier failed)");
+      expect(md).not.toContain("verifier upheld");
+    });
+  }
 });

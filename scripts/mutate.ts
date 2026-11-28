@@ -48,7 +48,7 @@ const MUTS: M[] = [
   { id: "cli-empty-diff-exit-zero", file: "src/cli/review.ts", find: '    process.stderr.write("no reviewable files in diff (empty or binary-only)\\n");\n    return 1;', replace: "    return 0;" },
   { id: "render-group-ignores-overlap", file: "src/domain/agents/same-issue.ts", find: "  if (!sameLocation(a, b)) return false;\n", replace: "" },
   { id: "same-issue-ignores-title", file: "src/domain/agents/same-issue.ts", find: 'return ta !== "" && tb !== "" && (ta === tb || ta.startsWith(tb) || tb.startsWith(ta));', replace: "return true;" },
-  { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const flags = best.verdict.unverified", replace: "const flags = false" },
+  { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const unverified = group.filter((g) => g.verdict.unverified).length;", replace: "const unverified = 0;" },
   { id: "pricing-unknown-model-nonzero", file: "src/domain/agents/pricing.ts", find: "if (!rate) return 0;", replace: "if (!rate) return 1;" },
   { id: "finding-schema-range-refine", file: "src/domain/schemas/finding.ts", find: "(f) => f.lineStart <= f.lineEnd", replace: "() => true" },
   // A replay fixture must hash to its own name, and its shape is strict at every level.
@@ -110,6 +110,16 @@ const MUTS: M[] = [
   { id: "vote-counts-refuted", file: "src/domain/agents/aggregate.ts", find: 'return verdict.unverified || verdict.outcome !== "refuted";', replace: "return true;" },
   { id: "vote-unverified-refuted-not-counted", file: "src/domain/agents/aggregate.ts", find: 'return verdict.unverified || verdict.outcome !== "refuted";', replace: 'return verdict.outcome !== "refuted";' },
   { id: "vote-own-concern-not-counted", file: "src/domain/agents/aggregate.ts", find: "new Set<string>([finding.concern])", replace: "new Set<string>()" },
+  // Same issue: titles compared in any script, a group needs every member, any unverified member marks the group, one definition.
+  { id: "same-issue-ascii-only", file: "src/domain/agents/same-issue.ts", find: "/[^\\p{L}\\p{M}\\p{N}]+/gu", replace: "/[^a-z0-9]+/g" },
+  { id: "same-issue-marks-split", file: "src/domain/agents/same-issue.ts", find: "/[^\\p{L}\\p{M}\\p{N}]+/gu", replace: "/[^\\p{L}\\p{N}]+/gu" },
+  { id: "same-issue-norm-each-char", file: "src/domain/agents/same-issue.ts", find: "/[^\\p{L}\\p{M}\\p{N}]+/gu", replace: "/[^\\p{L}\\p{M}\\p{N}]/gu" },
+  { id: "group-chains", file: "src/render/report-markdown.ts", find: "grp.every((o) => sameIssue(o, f))", replace: "grp.some((o) => sameIssue(o, f))" },
+  { id: "group-leader-only", file: "src/render/report-markdown.ts", find: "grp.every((o) => sameIssue(o, f))", replace: "sameIssue(grp[0]!, f)" },
+  { id: "group-inline-second-definition", file: "src/render/report-markdown.ts", find: "grp.every((o) => sameIssue(o, f))", replace: "grp.every((o) => o.file === f.file && o.lineStart <= f.lineEnd && f.lineStart <= o.lineEnd && o.title.toLowerCase() === f.title.toLowerCase())" },
+  { id: "matcher-inline-duplicate-rule", file: "src/eval/matcher.ts", find: "const repeat = matched.some((m) => sameIssue(m.finding, f)) || unmatched.slice(0, i).some((e) => sameIssue(e, f));", replace: "const same = (a: FindingLike, b: FindingLike) => a.file === b.file && a.lineStart <= b.lineEnd && b.lineStart <= a.lineEnd && a.title.trim().toLowerCase() === b.title.trim().toLowerCase() && a.title.trim() !== \"\";\n    const repeat = matched.some((m) => same(m.finding, f)) || unmatched.slice(0, i).some((e) => same(e, f));" },
+  { id: "group-flag-leader-only", file: "src/render/report-markdown.ts", find: "group.filter((g) => g.verdict.unverified).length", replace: "(f.verdict.unverified ? 1 : 0)" },
+  { id: "group-flag-no-count", file: "src/render/report-markdown.ts", find: '${group.length > 1 ? `${unverified} of ${group.length} ` : ""}', replace: "" },
 ];
 
 const root = join(import.meta.dir, "..");

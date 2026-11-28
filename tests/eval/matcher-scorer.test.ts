@@ -129,6 +129,19 @@ describe("matchFindings", () => {
       expect(r.duplicates).toHaveLength(1);
       expect(r.missed).toHaveLength(1);
     });
+
+    // A2-I5: the duplicate rule reads the shared sameIssue, prefix and punctuation rules included.
+    for (const [rule, titles] of [
+      ["a prefix title", ["SQL injection", "SQL injection via the id parameter"]],
+      ["a title that differs only in punctuation", ["SQL-injection!", "sql injection"]],
+      ["titles that differ only in non-ASCII letters (not a duplicate)", ["Hard-coded '密码' in source", "Hard-coded '用户' in source"]],
+    ] as const) {
+      test(`a clean case, two lenses on one line, ${rule}`, () => {
+        const findings = [fl("security", 5, 5, "a.ts", titles[0]), fl("correctness", 5, 5, "a.ts", titles[1])];
+        const s = scoreCase(matchFindings(findings, { kind: "clean" }, tolerance), 0);
+        expect([s.fp, s.dup]).toEqual(rule.endsWith("(not a duplicate)") ? [2, 0] : [1, 1]);
+      });
+    }
   });
 });
 

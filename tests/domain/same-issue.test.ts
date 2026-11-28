@@ -65,3 +65,21 @@ describe("sameIssue", () => {
     expect(sameIssue(issue("SQL injection", 10, 12), issue("SQL injection", 10, 12, "b.ts"))).toBe(false);
   });
 });
+
+describe("sameIssue compares titles in any script (A2-I12)", () => {
+  test("titles that differ only in non-ASCII letters are not the same issue", () => {
+    expect(sameIssue(issue("SQL注入", 3, 3), issue("SQL错误", 3, 3))).toBe(false);
+    expect(sameIssue(issue("Inyección SQL", 3, 3), issue("Inyecci-n SQL", 3, 3))).toBe(false);
+    expect(sameIssue(issue("Hard-coded '密码' in source", 3, 3), issue("Hard-coded '用户' in source", 3, 3))).toBe(false);
+  });
+  test("a run of punctuation and spaces folds to one space", () => {
+    expect(sameIssue(issue("SQL - injection", 3, 3), issue("SQL injection", 3, 3))).toBe(true);
+  });
+  test("the same non-ASCII title, in another case, is the same issue", () => {
+    expect(sameIssue(issue("Inyección SQL", 3, 3), issue("INYECCIÓN sql!", 3, 3))).toBe(true);
+  });
+  test("a combining vowel sign is part of the word, not a separator", () => {
+    // U+0941 and U+093F are vowel signs (category Mc/Mn), not letters: dropping them would make these two words equal.
+    expect(sameIssue(issue("कुम", 3, 3), issue("किम", 3, 3))).toBe(false);
+  });
+});

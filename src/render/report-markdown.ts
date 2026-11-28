@@ -25,12 +25,13 @@ function loc(f: VerifiedFinding): string {
  * (e.g. security and correctness both flag one SQL injection). The pipeline
  * keeps them separate on purpose, since each concern counts as a vote; the
  * report shows them once so a reader isn't handed the same bug twice.
+ * A finding joins a group only when it is the same issue as every member.
  * Input order is preserved, so the first finding of a group leads it.
  */
 export function groupSameIssue(findings: readonly VerifiedFinding[]): VerifiedFinding[][] {
   const groups: VerifiedFinding[][] = [];
   for (const f of findings) {
-    const g = groups.find((grp) => grp.some((o) => sameIssue(o, f)));
+    const g = groups.find((grp) => grp.every((o) => sameIssue(o, f)));
     if (g) g.push(f);
     else groups.push([f]);
   }
@@ -42,9 +43,12 @@ function renderGroup(group: VerifiedFinding[]): string {
   const emoji = SEVERITY_EMOJI[f.severity] ?? "•";
   const concerns = [...new Set(group.map((g) => g.concern))].join(" + ");
   const best = group.reduce((a, b) => (b.verdict.verifierConfidence > a.verdict.verifierConfidence ? b : a));
-  const flags = best.verdict.unverified
-    ? "⚠️ unverified (verifier failed)"
-    : `verifier ${best.verdict.outcome} (${best.verdict.verifierConfidence.toFixed(2)})`;
+  // Any unverified member marks the group, with the count; a verified twin's verdict is not shown as if it covered it.
+  const unverified = group.filter((g) => g.verdict.unverified).length;
+  const flags =
+    unverified > 0
+      ? `⚠️ ${group.length > 1 ? `${unverified} of ${group.length} ` : ""}unverified (verifier failed)`
+      : `verifier ${best.verdict.outcome} (${best.verdict.verifierConfidence.toFixed(2)})`;
   const parts = [`### ${emoji} ${f.severity} — ${loc(f)} · ${concerns}`, "", `**${f.title}**`, "", f.rationale];
   if (f.suggestedFix) parts.push("", `_Suggested fix:_ ${f.suggestedFix}`);
   const merged = group.length > 1 ? ` · reported by ${group.length} reviewers, shown once` : "";

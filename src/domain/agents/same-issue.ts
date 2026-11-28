@@ -20,8 +20,9 @@ export function sameConcernOverlap(a: RawFinding, b: RawFinding): boolean {
   return a.concern === b.concern && sameLocation(a, b);
 }
 
+/** Lower-case; every run of characters that are not letters, combining marks or digits, in any script, becomes one space. */
 function normTitle(t: string): string {
-  return t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 }
 
 /** The same issue seen twice: a shared location and the same title (equal, or one a prefix of the other). */
