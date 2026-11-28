@@ -768,6 +768,14 @@ describe("CLI: UTF-16 text after a UTF-8 diff, and a NUL inside a hunk (round B1
     expect(r).toEqual({ exit: 1, status: "failed", notUtf8: false });
   });
 
+  test("plain diff -u --text output whose hunk holds a NUL gets a failed report (exit 1), not the not-UTF-8 line (I-N4)", async () => {
+    // The shape of GNU `diff -u --text` of two files holding a NUL: no diff --git line, so every line is outside every section.
+    const stamp = "\t2026-11-28 22:25:43.198798200 +0100";
+    const text = `--- x.bin${stamp}\n+++ y.bin${stamp}\n@@ -1,3 +1,3 @@\n line one\n-k\u0000v = 1\n+k\u0000v = 2\n end\n`;
+    const r = await runFile(Buffer.from(text, "utf8"), planned([]));
+    expect(r).toEqual({ exit: 1, status: "failed", notUtf8: false });
+  });
+
   test("a NUL inside a UTF-8 hunk body is reviewed: a report, exit 0 (M-7)", async () => {
     const r = await runFile(Buffer.from("diff --git a/z.ts b/z.ts\n--- a/z.ts\n+++ b/z.ts\n@@ -1 +1 @@\n-a\n+const s = \"\u0000\";\n", "utf8"), planned([]));
     expect(r).toEqual({ exit: 0, status: "success", notUtf8: false });
