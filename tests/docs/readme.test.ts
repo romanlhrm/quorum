@@ -264,6 +264,34 @@ describe("README claims about the committed data", () => {
   });
 });
 
+describe("no file under src reaches the network, except the one SDK import that builds the live client (What it does, 1; C6 O2)", () => {
+  // A fetch call, the SDK import, or an http, https, http2, net, tls or dgram import (static, dynamic or require, with or without node:).
+  const network = /\bfetch\s*\(|@anthropic-ai\/sdk|(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](?:node:)?(?:https?|http2|net|tls|dgram)(?:\/[\w./-]*)?["']/;
+  // Allowed: make-provider.ts imports the SDK. It is the one place the Anthropic client is built, and only for PROVIDER=live or record.
+  const SDK_IMPORT = 'import Anthropic from "@anthropic-ai/sdk";';
+  const allowed = (file: string, text: string): string => (/[\\/]make-provider\.ts$/.test(file) ? text.replace(SDK_IMPORT, "") : text);
+
+  test("the pattern catches a fetch call, the SDK import and a network import, and lets look-alikes through", () => {
+    for (const s of ['fetch("http://x")', "await fetch (url)", SDK_IMPORT, 'import { request } from "node:https";', "import http from 'http';", 'const net = require("net");', 'const h = await import("node:http");', 'import { connect } from "tls";']) {
+      expect({ s, caught: network.test(s) }).toEqual({ s, caught: true });
+    }
+    for (const s of ["const prefetch = 1;", 'import { z } from "zod";', 'import { a } from "./http-helpers.ts";', 'const url = "https://example.com";']) {
+      expect({ s, caught: network.test(s) }).toEqual({ s, caught: false });
+    }
+  });
+
+  test("every file under src, the live adapter included, is free of them, apart from make-provider.ts's one SDK import", () => {
+    const files = [...new Glob("src/**/*.ts").scanSync(".")];
+    expect(files.length).toBeGreaterThan(20);
+    const factory = files.filter((f) => /[\\/]make-provider\.ts$/.test(f));
+    expect(factory).toHaveLength(1);
+    expect(readFileSync(factory[0]!, "utf8").split(SDK_IMPORT)).toHaveLength(2);
+    for (const file of files) {
+      expect({ file, network: network.test(allowed(file, readFileSync(file, "utf8"))) }).toEqual({ file, network: false });
+    }
+  });
+});
+
 describe("README exit codes (C6-I1)", () => {
   // The rows behind these sentences: "CLI: the exit-code table the README's exit-code paragraph states" in tests/cli/review.test.ts.
   test("the exit-code paragraph and the Limitations bullet state the one rule the exit-code table pins", () => {

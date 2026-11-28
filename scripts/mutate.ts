@@ -1,8 +1,8 @@
 // Table-driven mutation check. Applies each one-line mutant to src/ one at a time,
 // runs `bun test`, and compares the surviving set with KNOWN_SURVIVORS.
 // Exit 0: survivors equal KNOWN_SURVIVORS. 1: a survivor not listed, or a listed id that was killed.
-// 2: setup problem (red baseline, src differs from HEAD or holds an untracked file, the script's folder is not the
-// repository's top level, git itself failed, a `find` not matching exactly once, a file not restored,
+// 2: setup problem (red baseline, src differs from HEAD or holds an untracked file, the folder above the script is not
+// the repository's top level, git itself failed, a `find` not matching exactly once, a file not restored,
 // an exception in the loop, a run that timed out, or a run that failed without a failing test: see `classify`).
 // A kill needs a non-zero exit, at least one `(fail)` line, and the same number of tests as the baseline ran,
 // so a mutant that only stops a test file from loading is an error, never a kill.
@@ -217,6 +217,9 @@ const MUTS: M[] = [
   // Round B6: the eval CLI's own match tolerance.
   { id: "eval-cli-tolerance-0", file: "src/cli/eval.ts", find: "MATCH_TOLERANCE = 3;", replace: "MATCH_TOLERANCE = 0;" },
   { id: "header-reason-not-shown", file: "src/render/report-markdown.ts", find: "      ? reason\n      : `Reviewed", replace: "      ? \"nothing\"\n      : `Reviewed" },
+  // Round B7: errorLabel's instanceof test sits inside its try, and the one control-character definition covers the bidirectional controls.
+  { id: "error-label-instanceof-outside-try", file: "src/cli/internal-error.ts", find: "  try {\n    if (!(e instanceof Error)) return typeof e;\n", replace: "  if (!(e instanceof Error)) return typeof e;\n  try {\n" },
+  { id: "untrusted-control-no-bidi", file: "src/render/report-markdown.ts", find: "\\u{061c}\\u{200e}\\u{200f}\\u{202a}-\\u{202e}\\u{2066}-\\u{2069}", replace: "" },
 ];
 
 const root = join(import.meta.dir, "..");
