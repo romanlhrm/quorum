@@ -91,7 +91,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       newPath = cleanPath(line.slice("rename to ".length));
     } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
-    else if (line.startsWith("Binary files") || line === "GIT binary patch") binary = true;
+    else if (/^Binary files .* and .* differ$/.test(line) || line === "GIT binary patch") binary = true;
     else if (line.trim() !== "" && !GIT_HEADER.test(line)) pending.push(i + 1);
     // Lone-CR text that starts with a header line is read as nothing too, after the header is read from it.
     if (line.includes("\r") && pending.at(-1) !== i + 1) pending.push(i + 1);

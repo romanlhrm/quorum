@@ -375,6 +375,8 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     // Round B10, I-1: outside every hunk, a line that holds U+0000 is text that is not UTF-8, and joins the outside gap.
     ["real git diff output with UTF-16LE text appended (a PowerShell 5 >> redirect) lists the appended text by its first line", git("git-diff-then-utf16le-append"), "partial", [outside(20, 139)], MIXED_SHOWN],
     ["a git section followed by UTF-16BE text lists that text by its first line", sec("one.ts") + Buffer.from(sec("two.ts"), "utf16le").swap16().toString("utf8"), "partial", [outside(6, 7)], ["one.ts#0"]],
+    // Round B10, I-3: the binary marker is only what git prints, so a message line that starts with "Binary files" is not one.
+    ["git log -p --format=%B whose message line starts with Binary files, after a mode-only section, lists no binary file", git("git-log-p-message-binary-files"), "success", [], ["nonl.ts#0", "app.ts#0"]],
     ["a NUL inside a UTF-8 hunk body is reviewed (M-7)", L("diff --git a/z.ts b/z.ts", "--- a/z.ts", "+++ b/z.ts", "@@ -1 +1 @@", "-a", "+const s = \"\u0000\";"), "success", [], ["z.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
@@ -410,12 +412,20 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   });
 
   test("real git, format-patch and log outputs list no line the parser could not read", async () => {
-    const names = ["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-copy-break", "git-diff-no-prefix", "git-diff-U0", "git-diff-gitlink"];
+    const names = ["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-copy-break", "git-diff-no-prefix", "git-diff-U0", "git-diff-gitlink", "git-log-p-message-binary-files"];
+    // Round B10, I-3: a binary gap is filtered only for an output that holds a binary file.
+    const holdsBinary = new Set(["git-show", "git-log-p", "git-log-p-format-B", "format-patch-series", "format-patch-cover", "git-diff-binary", "git-diff-stat-p", "git-diff-no-prefix", "git-diff-U0"]);
     for (const name of names) {
       const diff = parseDiff(git(name));
       const { report } = await run(git(name));
-      expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ") && !g.startsWith("binary file ")) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
+      expect({ name, unplaced: diff.unplaced, sections: diff.files.filter((f) => f.unplaced.length > 0).length, gaps: diffGaps(report).filter((g) => !g.startsWith("repeats path ") && !(holdsBinary.has(name) && g.startsWith("binary file "))) }).toEqual({ name, unplaced: [], sections: 0, gaps: [] });
     }
+  });
+
+  test("a binary section with no hunk is listed under its file and its own node id (M-4)", async () => {
+    const { report, md } = await run(sec("one.ts") + L("diff --git a/img.png b/img.png", "index 1111111..2222222 100644", "Binary files a/img.png and b/img.png differ"));
+    expect(report.failedNodes.filter((n) => n.type === "diff").map((n) => n.nodeId)).toEqual(["diff:2#0"]);
+    expect(md.split("\n").filter((l) => l.startsWith("- diff"))).toEqual(["- diff on img.png · binary file (section 2): not reviewed"]);
   });
 
   test("guard (round B10, C-1): real git diff -w, -b --ignore-blank-lines, -W and -U0 outputs show every hunk, with no gap", async () => {
