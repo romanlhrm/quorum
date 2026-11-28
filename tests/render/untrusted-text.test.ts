@@ -172,3 +172,63 @@ describe("the trace summary prints no control character (Class T)", () => {
     expect(CONTROL.test(out)).toBe(false);
   });
 });
+
+/** As reportWith, with the payload in the dropped finding's title: the one untrusted field the matrix above does not reach. */
+function reportWithDropTitle(payload: string): string {
+  return renderReportMarkdown(
+    aggregate({
+      ...base,
+      items: [
+        { finding: finding("first", "critical", 1), verdict: verdict("first", "upheld") },
+        { finding: finding("next", "critical", 10, { title: "NEXT FINDING" }), verdict: verdict("next", "upheld") },
+        { finding: finding("drop", "high", 20, { title: payload }), verdict: verdict("drop", "refuted") },
+      ],
+      failedNodes: [{ nodeId: "t:perf", type: "reviewer", concern: "performance", file: "src/api.ts", reason: "AFTER THE DROP" }],
+      coverage: { plannedTasks: 3, reviewedTasks: 2 },
+    }),
+  );
+}
+
+describe("untrusted text in a dropped finding's title cannot change the report's structure (Class T)", () => {
+  const plainBlocks = blocks(md.html(reportWithDropTitle("plain")));
+  for (const [label, payload] of PAYLOADS) {
+    test(`${label} in the drop title`, () => {
+      const out = reportWithDropTitle(payload);
+      const html = md.html(out);
+      expect(blocks(html)).toEqual(plainBlocks);
+      expect(visible(html)).toContain("AFTER THE DROP");
+      expect(CONTROL.test(out.replace(/\n/g, ""))).toBe(false);
+    });
+  }
+});
+
+describe("a backtick run is closed only by a run of the same length (Class T)", () => {
+  // An unmatched single backtick before longer runs: if a longer run closed it, the tag between them would be copied raw.
+  const payload = "`<img src=x onerror=alert(1)>```x``";
+  const plainBlocks = blocks(md.html(reportWith("title", "plain")));
+  for (const field of FIELDS) {
+    test(`an unmatched backtick before a longer run, in the ${field}`, () => {
+      const html = md.html(reportWith(field, payload));
+      expect(blocks(html)).toEqual(plainBlocks);
+      expect(html).not.toContain("<img");
+    });
+  }
+});
+
+describe("no Unicode line or paragraph separator is printed (Class T)", () => {
+  const SEPARATOR = /[\u{2028}\u{2029}]/u;
+  const payload = "a\u{2028}b\u{2029}c";
+  for (const field of FIELDS) {
+    test(`not from the ${field}`, () => {
+      expect(SEPARATOR.test(reportWith(field, payload))).toBe(false);
+    });
+  }
+  test("not from a planner error, a dropped finding's title or the trace summary", () => {
+    expect(SEPARATOR.test(failedWith(payload))).toBe(false);
+    expect(SEPARATOR.test(reportWithDropTitle(payload))).toBe(false);
+    const trace: TraceRecord[] = [
+      { runId: "r", nodeId: `t:${payload}#0:security`, type: "reviewer", parentNodeIds: ["planner"], concern: "security", target: { file: payload, hunkIndex: 0 }, model: "m", inputSummary: "i", outputSummary: "o", tokens: { input: 1, output: 1 }, latencyMs: 1, attempts: 1, status: "failed", error: payload, startedAt: 0, endedAt: 1, providerMode: "replay" },
+    ];
+    expect(SEPARATOR.test(renderTraceSummary(trace))).toBe(false);
+  });
+});
