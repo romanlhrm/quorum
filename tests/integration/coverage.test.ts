@@ -321,6 +321,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
   const loneCr = (n: number, line: number): string => `${n} line(s) start a section whose lines end in a lone carriage return, which is not read as a line end, first at input line ${line}: not reviewed`;
   const binaryFile = (section: number): string => `binary file (section ${section}): not reviewed`;
   const cr = (...xs: string[]): string => `${xs.join("\r")}\r`;
+  const logMessage = (line: string): string => L("commit 2222222222222222222222222222222222222222", "Author: A <a@b>", "Date:   Thu Jan 1 00:00:00 1970 +0000", "", line, "");
   const MIXED_SHOWN = ["README.md#0", "added.ts#0", "app.ts#0", "app.ts#1", "app.ts#2", "\"b/caf\\303\\251.ts\"#0", "crlf.ts#0", "deep.ts#0", "gone.ts#0", "my file.ts#0", "new.ts#0", "nonl.ts#0"];
 
   // Each row: the input, the status, the diff gaps, and the hunks the planner was shown.
@@ -394,6 +395,12 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["git diff --submodule=log of a submodule bump alone: the Submodule line is listed (C-N1)", git("git-diff-submodule-log-alone"), "failed", [outside(1, 1)], []],
     ["git -c diff.submodule=log diff: the Submodule line is listed (C-N1)", git("git-diff-config-submodule-log"), "partial", [outside(1, 8)], ["other.ts#0"]],
     ["git diff --submodule=diff: the Submodule line is listed and both hunks are still shown (an accepted cost)", git("git-diff-submodule-diff"), "partial", [outside(1, 8)], ["other.ts#0", "sub/s.ts#0"]],
+    // Round B12: the earlier tests stay in front of the strict list, for lines the list alone would place.
+    ["a git log -p message line that is an indented hunk header is listed", logMessage("    @@ -1 +1 @@") + sec("one.ts"), "partial", [outside(1, 5)], ["one.ts#0"]],
+    ["a git log -p message line that is an indented context-diff hunk line is listed", logMessage("    *** 1,2 ****") + sec("one.ts"), "partial", [outside(1, 5)], ["one.ts#0"]],
+    ["a git log -p message line that is an indented | quoted hunk header is listed", logMessage("    | @@ -1 +1 @@") + sec("one.ts"), "partial", [outside(1, 5)], ["one.ts#0"]],
+    ["UTF-16LE text of an indented message line, after a blank line that ends a section, is listed by its first line", sec("one.ts") + L("") + Buffer.from("    msg\n", "utf16le").toString("utf8"), "partial", [outside(2, 8)], ["one.ts#0"]],
+    ["lone-CR text that starts with a full commit header, whose only matching piece is a diff --git line, is listed by its line", sec("one.ts") + cr("commit 2222222", "diff --git a/i.png b/i.png", "Binary files a/i.png and b/i.png differ"), "partial", [outside(1, 7)], ["one.ts#0"]],
   ];
   for (const [name, raw, status, gaps, shownLabels] of rows) {
     test(name, async () => {
