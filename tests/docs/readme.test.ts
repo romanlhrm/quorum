@@ -307,7 +307,7 @@ describe("README exit codes (C6-I1)", () => {
     const text = readFileSync(README, "utf8");
     for (const sentence of [
       "`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when the run is `failed`: the planner failed, or there was something to review (a planned task, a refused plan item, or a section listed under Coverage gaps) and no reviewer returned a result.",
-      "It also exits 1, with no report and one line on stderr, when the diff holds no hunk, no binary section, no line that looks like a hunk header and no lone-CR text (lines that end in a lone carriage return) that holds a `diff --git` line or one that looks like a hunk header. When that file holds a NUL byte or starts with a UTF-16 byte order mark, the line says it is not UTF-8 text and to save it as UTF-8. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: its `@@` line is listed under Coverage gaps, the run is `failed`, and it exits 1.",
+      "It also exits 1, with no report and one line on stderr, when the diff holds no hunk, no binary section, no section whose lines end in a lone carriage return, and no line outside every hunk that is listed under Coverage gaps (see Limitations): for example an empty file, or a diff whose sections only rename files or change modes. When no hunk is shown, every gap lies outside every section, and the file starts with a UTF-16 byte order mark or holds a NUL byte in every line listed outside every hunk, it exits 1 the same way, and the line says the file is not UTF-8 text and to save it as UTF-8. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: its `---`, `+++`, `@@` and changed lines are listed under Coverage gaps, the run is `failed`, and it exits 1.",
       "A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0.",
       "- A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0, and the report says so.",
       "On a diff with a coverage gap, a planner that selects nothing makes the run `failed`, and it exits 1.",
@@ -357,12 +357,15 @@ describe("README Limitations and escape list state what the round B9 pins show (
 });
 
 describe("README Limitations state what the round B12 pins show (I-N5, I-N2)", () => {
-  // The pins behind these sentences: the I-N5 and I-N2 rows in tests/integration/coverage.test.ts.
+  // The pins behind these sentences: the round B12 rows and tests in tests/integration/coverage.test.ts and tests/cli/review.test.ts.
   test("each sentence is in the README", () => {
     const text = readFileSync(README, "utf8");
     for (const sentence of [
       "it is read as a hunk of that file: when message lines come before it, that whole section is listed and not reviewed; when it is the message's first line, the message lines after it are reviewed as that hunk.",
       "With `--output-indicator-new` or `--output-indicator-old` set to a space, git marks the added or removed lines with a space, so they are read as context: not reviewed as changes, and no gap is listed.",
+      "Real git output pays for this: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, and `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it) each get that gap, and every hunk in them is still shown.",
+      "In a hand-edited hunk, lines that follow the counts behind a blank line are not reviewed: those that start with `+` or `-` are listed under Coverage gaps, and those that start with a space are dropped with no trace.",
+      "A hunk header whose function text (what git copies after the closing `@@`) holds a lone carriage return is not read as one: that line and the changed lines below it are listed, and nothing of that hunk is reviewed; function text that holds U+2028 or U+2029 is read.",
     ]) {
       expect(text).toContain(sentence);
     }

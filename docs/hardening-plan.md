@@ -1,6 +1,6 @@
 # Hardening plan
 
-**Status:** in progress on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B11 have landed; the re-review of B10, a final clean sweep and a break-it stage remain before the merge decision. See section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
+**Status:** in progress on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B12 have landed; the re-reviews of B11 and B12, a final clean sweep and a break-it stage remain before the merge decision. See section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
 
 **Goal:** make every claim in the README true of the committed code and data, and make the test suite fail when one stops being true.
 
@@ -454,7 +454,7 @@ A and B go together: any prompt or schema change orphans the fixtures, so do bot
 
 ## 13. Resume state
 
-Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B11 have landed. The re-reviews of B1 to B9 and two clean sweeps have run; the re-review of B10 is still to come. A final clean sweep by a fresh reader and a break-it stage follow before the merge decision. `hardening` merges to `main` only as a whole, on the controller's decision.
+Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B12 have landed. The re-reviews of B1 to B10 and two clean sweeps have run; the re-reviews of B11 and B12 are still to come. A final clean sweep by a fresh reader and a break-it stage follow before the merge decision. `hardening` merges to `main` only as a whole, on the controller's decision.
 
 | Part | State | Commits |
 |---|---|---|
@@ -471,6 +471,7 @@ Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B11 have landed. 
 | B9, small items from the final sweeps | done: a lone-CR line outside a section is cut at each carriage return and listed when a piece starts with `diff --git` or is shaped like a hunk header, and the gap's reason says "diff or hunk header"; the eval exits 2 on no case or an orphan `.truth.json`, and the review CLI exits 2 on any argument count but one; every stderr line that can carry file or error text goes through one `oneLine`; `&` is escaped in the report; pins for the group line, the trace parents, the list-marker bound, greedy defect matching, the replay mode never building the SDK client and the network pattern; the mutation script's start check covers the whole work tree, with one row per new rule and pin; README Limitations sentences and this plan's stale lines corrected | the commits after `8c926f6` |
 | B10, the coverage seam ruled as a class | done: text git did not print as a hunk, a binary marker or free text is not read as one: a hunk with no added or removed line refuses its section, a line holding U+0000 outside every hunk joins the outside gap (the CLI keeps its not-UTF-8 line for a file that is UTF-16 as a whole), and the binary marker is only the line git prints; the two gap reasons and the no-hunk message reworded; real word-diff, whitespace-flag, UTF-16-appended, commit-message, chmod-plus-edit and `-B` outputs as fixtures and guards; one mutation row per new rule and pin; README Limitations sentences corrected | the commits after `31f24c9` |
 | B11, small items from the re-review of B9 | done: the eval table prints each case name through the one `oneLine`; pins for the parents of a failed reviewer and verifier record, the reviewer count of a one-concern group, a lone-CR `---` line after an LF `diff --git` line, and the order of the eval rows; the README says the eval lists the kept findings first and then the dropped ones, and states the `\ No newline at end of file` observation; the README test file gets its final newline back; one mutation row per new rule and pin | the commits after `8f1829a` |
+| B12, the strict reading outside hunks (the fallback named in round B10) | done: between sections a non-blank line is read as text only when it is text git prints there in its default formats, else it joins the one outside gap (a `--submodule=log` line is no longer dropped); the body of a `GIT binary patch` is read with it; the binary marker and the hunk header's function text read U+2028 and U+2029, and a lone CR there stays a gap; the not-UTF-8 line needs a UTF-16 byte order mark or a NUL in every listed outside line; the outside gap says its lines are not text git prints there by default; the README names what is read and the accepted costs (format-patch bodies, `--format=%B` and `%s`, `--submodule=log` and `diff`); pins and one mutation row per new rule | the commits after `d5fc5b2` |
 
 Deferred, with an owner and a slot. The owner is the controller. The slot is the recording plan for decisions A, B and C (section 11), written when this branch merges; each item is a named task there.
 
