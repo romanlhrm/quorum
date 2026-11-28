@@ -19,10 +19,15 @@ const REPLAY_HINT =
   "Replay mode only knows the committed fixtures. To run the eval live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run eval";
 
 export function loadCases(dir: string): EvalCase[] {
-  const names = readdirSync(dir)
+  const files = readdirSync(dir);
+  const names = files
     .filter((f) => f.endsWith(".diff"))
     .map((f) => f.slice(0, -".diff".length))
     .sort();
+  // A truth file with no diff, or no case at all, would score as a clean run and could become the baseline.
+  const orphan = files.find((f) => f.endsWith(".truth.json") && !names.includes(f.slice(0, -".truth.json".length)));
+  if (orphan !== undefined) throw new Error(`${orphan} has no matching .diff file`);
+  if (names.length === 0) throw new Error("it holds no case (no .diff file)");
   return names.map((name) => ({
     name,
     diff: parseDiff(readFileSync(join(dir, `${name}.diff`), "utf8")),

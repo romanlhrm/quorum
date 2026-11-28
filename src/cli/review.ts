@@ -29,7 +29,7 @@ async function run(
   deps: { provider?: LLMProvider },
 ): Promise<number> {
   const file = argv[0];
-  if (!file) {
+  if (argv.length !== 1 || !file) {
     process.stderr.write("usage: review <diff-file>   (PROVIDER=replay|record|live, default replay)\n");
     return 2;
   }

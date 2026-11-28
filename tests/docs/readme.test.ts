@@ -302,6 +302,9 @@ describe("README exit codes (C6-I1)", () => {
       "A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0.",
       "- A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0, and the report says so.",
       "On a diff with a coverage gap, a planner that selects nothing makes the run `failed`, and it exits 1.",
+      // Round B9 (D2-M6, D2-M5): the usage rows of the exit-code table and the eval's dataset test in tests/cli/review.test.ts.
+      "It exits 2 on a usage error (no file or more than one argument, an unreadable file, an unknown `PROVIDER`)",
+      "It exits 2 on a usage error (an unknown argument, an unknown `PROVIDER`, an unreadable dataset, a dataset with no case, a `.truth.json` file with no `.diff` file of the same name or the reverse, a baseline path that cannot be written)",
     ]) {
       expect(text).toContain(sentence);
     }

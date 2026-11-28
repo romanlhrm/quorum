@@ -291,6 +291,29 @@ describe("CLI: the usage checks come first (exit 2)", () => {
     }
     expect(out).toBe("");
   });
+
+  test("eval main() returns 2 with one stderr line, no table and no baseline for a dataset with no case, a truth file with no diff, or a diff with no truth file (D2-M5)", async () => {
+    const baseline = join(dir, "baseline.json");
+    const ds = (name: string, files: string[]): string => {
+      const d = join(dir, name);
+      mkdirSync(d);
+      for (const f of files) writeFileSync(join(d, f), f.endsWith(".json") ? JSON.stringify({ kind: "clean" }) : "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
+      return d;
+    };
+    const rows: Array<[string, string]> = [
+      ["an empty folder", ds("empty", [])],
+      ["only a truth file", ds("truth-only", ["a.truth.json"])],
+      ["one case and a truth file with no diff", ds("orphan-truth", ["a.diff", "a.truth.json", "b.truth.json"])],
+      ["one case and a diff with no truth file", ds("orphan-diff", ["a.diff", "a.truth.json", "b.diff"])],
+    ];
+    for (const [name, path] of rows) {
+      err = "";
+      out = "";
+      expect(await evalMain(["--write-baseline"], { DATASET_DIR: path, BASELINE_PATH: baseline }, { provider: plainFailure }), name).toBe(2);
+      expect({ name, lines: err.trimEnd().split("\n").length, table: out, baseline: existsSync(baseline) }).toEqual({ name, lines: 1, table: "", baseline: false });
+      expect(err, name).toContain("cannot read the eval dataset");
+    }
+  });
 });
 
 describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack trace and no local path", () => {
@@ -660,6 +683,25 @@ describe("CLI: the exit-code table the README's exit-code paragraph states (C6-I
       if (tracePath !== undefined) rmSync(tracePath, { force: true });
       const status = /^\*\*Status:\*\* (\w+)/m.exec(out)?.[1] ?? "-";
       expect({ exit, status, report: out.length > 0 ? "printed" : "none", plannerCalls: plannerCalls() }).toEqual(expected);
+    });
+  }
+
+  // Usage rows (D2-M6): any number of arguments other than one is exit 2, with no report and no planner call.
+  const usage: Array<[string, (path: string) => string[]]> = [
+    ["no argument", () => []],
+    ["two arguments", (p) => [p, p]],
+    ["a diff file and an unknown flag", (p) => [p, "--verbose"]],
+    ["three arguments", (p) => [p, "x.diff", "y.diff"]],
+  ];
+  for (const [name, argv] of usage) {
+    test(`usage: ${name}`, async () => {
+      const path = join(dir, "row.diff");
+      writeFileSync(path, [...text("a.ts"), ""].join("\n"));
+      const { provider, plannerCalls } = scripted({ planner: { items: [] } });
+      const exit = await reviewMain(argv(path), {}, { provider });
+      const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+      if (tracePath !== undefined) rmSync(tracePath, { force: true });
+      expect({ exit, report: out.length > 0 ? "printed" : "none", plannerCalls: plannerCalls(), usage: err.startsWith("usage: review <diff-file>") }).toEqual({ exit: 2, report: "none", plannerCalls: 0, usage: true });
     });
   }
 });
