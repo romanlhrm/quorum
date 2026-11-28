@@ -93,7 +93,7 @@ async function run(
   return report.runStatus === "failed" ? 1 : 0;
 }
 
-/** Exit codes: 0 reviewed, 1 nothing reviewed, 2 usage, 3 fixtures do not match this code, 4 internal error. */
+/** Exit codes: 0 success or partial, 1 failed or no hunk to review, 2 usage, 3 fixtures do not match this code, 4 internal error. */
 export async function main(
   argv: string[],
   env: Record<string, string | undefined>,

@@ -74,7 +74,7 @@ Every reviewer and verifier node is created with `parents: []`. The scheduler's 
 
 ### 1.8 Mutation probes
 
-38 hand-picked one-line mutants were applied one at a time. A kill needs a green baseline and a non-zero runner exit or a timeout. This is a probe of chosen lines, not a mutation score.
+38 hand-picked one-line mutants were applied one at a time. A kill needs a green baseline and a non-zero runner exit or a timeout (changed later: a timeout is an error, see section 13). This is a probe of chosen lines, not a mutation score.
 
 25 killed, 13 survived:
 
@@ -170,7 +170,7 @@ export function plan(diff, provider, opts?): Promise<{ tasks: ReviewTask[]; refu
 export interface IssueLike { file: string; lineStart: number; lineEnd: number; title: string }
 export function sameLocation(a: Range, b: Range): boolean;                 // today's overlaps()
 export function sameConcernOverlap(a: RawFinding, b: RawFinding): boolean; // dedupe; rule unchanged
-export function sameIssue(a: IssueLike, b: IssueLike): boolean;            // sameLocation + titles equal after lower-casing and collapsing whitespace, holding a letter or digit
+export function sameIssue(a: IssueLike, b: IssueLike): boolean;            // sameLocation + titles equal after lower-casing, collapsing whitespace and trimming, holding a letter or digit
 
 // src/eval/matcher.ts
 export interface FindingLike { file; concern; lineStart; lineEnd; title: string }
@@ -233,7 +233,7 @@ Done: `d5bc4cf`, `6d18ab6`. The 38 rows live in `scripts/mutate.ts`.
 
 - A table of `{ id, file, find, replace }` rows.
 - For each row: assert `find` occurs exactly once (otherwise exit 2 naming the row), write the mutant, run `bun test`, restore the file and read it back.
-- Refuse to start if the unmutated suite is not green (exit 2). A kill is a test run that exits with a non-zero status or times out; a runner that fails to start is exit 2.
+- Refuse to start if the unmutated suite is not green (exit 2). A kill is a test run that exits with a non-zero status or times out (changed later: a timeout is an error, see section 13); a runner that fails to start is exit 2.
 - `KNOWN_SURVIVORS`: the 13 ids from 1.8. Exit 0 iff the set of survivors equals `KNOWN_SURVIVORS` exactly. A survivor not on the list, or a listed id that is now killed, exits 1 and names it.
 
 **Check:** `bun run mutate` exits 0 and prints 38 mutants. Remove one id from `KNOWN_SURVIVORS`: exits 1 naming it. Add a killed id: exits 1 naming it. Break one row's `find`: exits 2 naming the row. Break one test: exits 2 before any mutant runs.
@@ -466,6 +466,7 @@ Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B6 have landed. T
 | B4, README, comments and pins | done: the README demo and eval blocks are compared with the program's output, README claims are corrected or pinned, the mutation script counts a kill only when a test fails | `f494c44` to `507ac2a` |
 | B5, same issue and report text | done: the same-issue rule is equal titles with a letter or digit, ignoring only case and whitespace; escaping of failure reasons and model names, a finite recorded latency, an error label with no control character | `461860f` to `cb4774b` |
 | B6, README truth and pins | done: README sentences about exit codes, filesystem IO, the eval metrics, the re-record steps and binary sections corrected against the code, the demo pin asserts each kept finding, the mutation script counts a timeout as an error and checks the repository top level, and a row pins the eval's match tolerance | `c10b2e6` to `254c8dd`, then this plan edit |
+| B7, exit codes and small items | done: the README states the one `failed` rule, pinned by an exit-code table through the review CLI; the reason for a planner that selects nothing beside a coverage gap reads "nothing was reviewed (see Coverage gaps)"; `errorLabel` never throws; the bidirectional controls print as a space; the no-network pin scans every file under `src` | `33177f0` to `a704dcf`, then this docs commit |
 
 Deferred, with an owner and a slot. The owner is the controller. The slot is the recording plan for decisions A, B and C (section 11), written when this branch merges; each item is a named task there.
 
