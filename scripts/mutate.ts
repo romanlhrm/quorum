@@ -1,13 +1,15 @@
 // Table-driven mutation check. Applies each one-line mutant to src/ one at a time,
 // runs `bun test`, and compares the surviving set with KNOWN_SURVIVORS.
 // Exit 0: survivors equal KNOWN_SURVIVORS. 1: a survivor not listed, or a listed id that was killed.
-// 2: setup problem (red baseline, src differs from HEAD, a `find` not matching exactly once, a file not restored,
-// an exception in the loop, or a run that failed without a failing test: see `classify`).
+// 2: setup problem (red baseline, src differs from HEAD or holds an untracked file, the script's folder is not the
+// repository's top level, git itself failed, a `find` not matching exactly once, a file not restored,
+// an exception in the loop, a run that timed out, or a run that failed without a failing test: see `classify`).
 // A kill needs a non-zero exit, at least one `(fail)` line, and the same number of tests as the baseline ran,
 // so a mutant that only stops a test file from loading is an error, never a kill.
+// A timeout is an error too: a hung run executed no test, so it proves nothing ("timed out, no kill").
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 interface M { id: string; file: string; find: string; replace: string }
 
@@ -212,6 +214,8 @@ const MUTS: M[] = [
   { id: "drop-line-hides-reasoning", file: "src/render/report-markdown.ts", find: "): ${inline(f.verdict.reasoning)}`);", replace: ")`);" },
   { id: "count-line-always-grouped", file: "src/render/report-markdown.ts", find: "groups.length === report.findings.length", replace: "false" },
   { id: "eval-table-label-says-raw", file: "src/render/eval-table.ts", find: "reviewers, after same-lens dedupe (no verifier)", replace: "reviewers only (no verifier)" },
+  // Round B6: the eval CLI's own match tolerance.
+  { id: "eval-cli-tolerance-0", file: "src/cli/eval.ts", find: "MATCH_TOLERANCE = 3;", replace: "MATCH_TOLERANCE = 0;" },
   { id: "header-reason-not-shown", file: "src/render/report-markdown.ts", find: "      ? reason\n      : `Reviewed", replace: "      ? \"nothing\"\n      : `Reviewed" },
 ];
 
@@ -244,9 +248,10 @@ function executed(out: string): number | null {
 /**
  * survived: the suite passed. killed: it exited non-zero, printed a `(fail)` line, and ran as many tests as the
  * baseline. error: it exited non-zero without those (a load or syntax error), which proves nothing about the tests.
+ * timeout: the run hung, so no test result exists; it is reported as an error, never as a kill.
  */
-function classify(run: SuiteRun | "timeout", baselineTests: number): "survived" | "killed" | "killed (timeout)" | "error" {
-  if (run === "timeout") return "killed (timeout)";
+function classify(run: SuiteRun | "timeout", baselineTests: number): "survived" | "killed" | "timeout" | "error" {
+  if (run === "timeout") return "timeout";
   if (run.status === 0) return "survived";
   return /^\(fail\) /m.test(run.out) && executed(run.out) === baselineTests ? "killed" : "error";
 }
@@ -268,9 +273,22 @@ if (new Set(MUTS.map((m) => m.id)).size !== MUTS.length) fail(2, "setup: duplica
 for (const id of KNOWN_SURVIVORS) if (!MUTS.some((m) => m.id === id)) fail(2, `setup: KNOWN_SURVIVORS id ${id} has no row`);
 
 // A mutant left in src by an interrupted run would become the "original" below: stop unless src is as committed.
-const tree = spawnSync("git", ["diff", "--quiet", "HEAD", "--", "src"], { cwd: root });
-if (tree.error !== undefined || tree.status === null) fail(2, `setup: could not compare src with HEAD: ${String(tree.error ?? tree.signal)}`);
-if (tree.status !== 0) fail(2, "setup: src differs from HEAD (a mutant left by an interrupted run, or uncommitted work); restore or commit it first");
+// The script's root must be the repository's own top level (a copy inside another work tree would pass vacuously),
+// and an untracked file in src counts as a difference.
+const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+const gitFailure = (r: ReturnType<typeof git>): string | null =>
+  r.error !== undefined || r.status === null || r.status !== 0
+    ? String(r.error ?? (r.status === null ? r.signal : `exit ${r.status}: ${r.stderr.trim()}`))
+    : null;
+const top = git(["rev-parse", "--show-toplevel"]);
+const topFailure = gitFailure(top);
+if (topFailure !== null) fail(2, `setup: git failed (no repository here, or git is missing): ${topFailure}`);
+const same = (a: string, b: string) => (process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+if (!same(top.stdout.trim(), root)) fail(2, `setup: ${root} is not the top level of its repository (${top.stdout.trim()}); run the script from the repository's own scripts folder`);
+const tree = git(["status", "--porcelain", "--untracked-files=all", "--", "src"]);
+const treeFailure = gitFailure(tree);
+if (treeFailure !== null) fail(2, `setup: git failed while comparing src with HEAD: ${treeFailure}`);
+if (tree.stdout.trim() !== "") fail(2, "setup: src differs from HEAD or holds an untracked file (a mutant left by an interrupted run, or uncommitted work); restore or commit it first");
 
 let baselineTests: number | null = null;
 try {
@@ -301,9 +319,14 @@ try {
       runnerError = `setup: row ${m.id}: the run failed without a failing test or with a different test count (a load or syntax error?); that is no kill`;
       break;
     }
+    if (result === "timeout") {
+      runnerError = `setup: row ${m.id}: timed out after ${TIMEOUT_MS} ms, no kill (a hung run executed no test)`;
+      console.log(`${m.id} TIMED OUT, NO KILL ${m.file}`);
+      break;
+    }
     if (result === "survived") survivors.push(m.id);
     else killed++;
-    console.log(`${m.id} ${result === "killed (timeout)" ? "KILLED (timeout)" : result.toUpperCase()} ${m.file}`);
+    console.log(`${m.id} ${result.toUpperCase()} ${m.file}`);
   }
 } catch (e) {
   // An exception outside the test run (a file that cannot be written, say) is a setup problem, not a survivor.
@@ -313,12 +336,12 @@ try {
   for (const [path, content] of originals) {
     try {
       writeFileSync(path, content);
-      if (readFileSync(path, "utf8") !== content) bad.push(path);
-    } catch {
-      bad.push(path);
+      if (readFileSync(path, "utf8") !== content) bad.push(`${path} (it reads back different from the original)`);
+    } catch (e) {
+      bad.push(`${path} (${String(e)})`);
     }
   }
-  if (bad.length > 0) fail(2, `setup: file not restored, may still be mutated: ${bad.join(", ")}`);
+  if (bad.length > 0) fail(2, `setup: file not restored, may still be mutated: ${bad.join(", ")}${runnerError === "" ? "" : `; the run had stopped on: ${runnerError}`}`);
 }
 if (runnerError !== "") fail(2, runnerError);
 
