@@ -1,6 +1,6 @@
 # Hardening plan
 
-**Status:** in progress on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B6 have landed; a clean sweep and a break-it stage remain before the merge decision. See section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
+**Status:** in progress on branch `hardening`: tasks 1 to 10, review A and fix rounds B1 to B9 have landed; the re-reviews of B8 and B9, a final clean sweep and a break-it stage remain before the merge decision. See section 13. Written against `main` at `bc7b9a3` (26 Nov 2026) and revised twice after an independent review.
 
 **Goal:** make every claim in the README true of the committed code and data, and make the test suite fail when one stops being true.
 
@@ -104,7 +104,7 @@ Every reviewer and verifier node is created with `parents: []`. The scheduler's 
 |---|---|---|---|
 | 1 | The README is corrected first, as its own change | Fix the code first, the README last | The false sentences are public today; correcting them needs no code |
 | 2 | A replay miss is a fatal error that ends the run | Keep it a node failure and assert on status in tests | A miss means the fixtures do not describe this code. No partial result is meaningful |
-| 3 | A run that reviewed nothing is `failed` and exits 1 | Keep `partial` | A caller in CI must be able to tell. This covers a dead planner and a run where no reviewer succeeded. One carve-out: a planner that looked at the diff and selected nothing is `success` and exits 0, and the report says so |
+| 3 | A run that reviewed nothing is `failed` and exits 1 | Keep `partial` | A caller in CI must be able to tell. This covers a dead planner and a run where no reviewer succeeded. One carve-out: on a diff with no coverage gap, a planner that looked at the diff and selected nothing is `success` and exits 0, and the report says so |
 | 4 | The reason a finding was dropped is stored on the finding | Derive it again in the renderer | One place decides; the report and the eval read the same field |
 | 5 | The finding carries `hunkIndex`, attached by code | Keep the line-based lookup and test its fallbacks | The reviewer already knows the hunk. The lookup and both fallbacks are deleted |
 | 6 | A location that cannot be established is refused and listed: a finding citing lines outside its hunk, and a plan item naming an unknown file or hunk | Verify against a guessed hunk; drop the plan item silently | When the location cannot be established, refuse, and say so |
@@ -116,7 +116,7 @@ Every reviewer and verifier node is created with `parents: []`. The scheduler's 
 | 12 | Unused `router` tier and always-null `effort` trace field are deleted | Wire them up | Nothing needs them |
 | 13 | The CLIs take an optional provider: `main(argv, env, deps?)` | Test failure paths through `PROVIDER=live` | A CLI test must never reach the network or depend on the developer's key |
 | 14 | `dedupeWithinConcern` keeps exactly today's rule | Move it to `sameIssue` | Its output (merged range, joined rationale) goes into the verifier prompt. Changing it changes request hashes and orphans fixtures |
-| 15 | Exit codes: 0 reviewed; 1 nothing reviewed (failed run, or a diff that is empty, binary-only or has no hunks); 2 usage (no argument, a missing diff file, an unknown `PROVIDER`, in both CLIs for `PROVIDER`); 3 fixtures do not match this code. Carve-out: a planner that looked and selected nothing is `success` and 0, and the report says so | Reuse 2 for the fixture error | A caller can tell a stale fixture from a typo |
+| 15 | Exit codes: 0 reviewed; 1 nothing reviewed (failed run, or a diff that is empty, binary-only or has no hunks); 2 usage (no argument, a missing diff file, an unknown `PROVIDER`, in both CLIs for `PROVIDER`); 3 fixtures do not match this code. Carve-out: on a diff with no coverage gap, a planner that looked and selected nothing is `success` and 0, and the report says so | Reuse 2 for the fixture error | A caller can tell a stale fixture from a typo |
 
 ## 3. Data and state changes
 
@@ -142,7 +142,7 @@ Run status after this plan:
 | `failed` | the planner failed, or there was at least one task, refused plan item or diff gap and no reviewer node's `review()` call returned | 1 |
 | (no report) | `FatalProviderError`: a replay miss or an unreadable fixture | 3 |
 
-A planner that returns no items for a diff is `success` with zero tasks; the report says the planner selected nothing for review. This is the one case where nothing was reviewed and the run is not `failed` (decisions 3 and 15). A diff with no reviewable hunks never reaches the planner and exits 1, and its message does not say the planner selected nothing: with no hunk at all the CLI prints "no reviewable files"; when every hunk was refused it prints a failed report that lists them. Through `runReview` and the eval such a diff is a `failed` run with no planner call.
+On a diff with no coverage gap, a planner that returns no items is `success` with zero tasks; the report says the planner selected nothing for review. This is the one case where nothing was reviewed and the run is not `failed` (decisions 3 and 15). A diff with no reviewable hunks never reaches the planner and exits 1, and its message does not say the planner selected nothing: with no hunk at all the CLI prints "no reviewable files"; when every hunk was refused it prints a failed report that lists them. Through `runReview` and the eval such a diff is a `failed` run with no planner call.
 
 ## 4. Interfaces
 
@@ -269,7 +269,7 @@ Tests:
 - The aggregator's trace record takes its status from the run (`failed`, `partial` or `success`).
 - Report: a `failed` run prints "Nothing was reviewed." and the reason, in place of "No findings survived verification." A `success` run with zero tasks prints "The planner selected nothing for review." The header shows "Reviewed N of M planned tasks". The coverage-gap heading reads "Coverage gaps (N)", because refused plan items and rejected findings are listed there beside failed nodes.
 - `review.ts`: a diff whose enumeration shows nothing and refuses nothing (a rename-only or binary-only diff, for example) is treated like an empty diff: return 1 with the existing message, which does not say the planner selected nothing, because such a diff never reaches the planner. A diff whose hunks were all refused goes on and prints a failed report that lists them (return 1). A `failed` run returns 1. A missing diff file returns 2, and so does an unknown `PROVIDER`, in `review.ts` and in `eval.ts`.
-- Decisions 3 and 15 carry one carve-out: a planner that looked and selected nothing is `success` and 0, and the report says so.
+- Decisions 3 and 15 carry one carve-out: on a diff with no coverage gap, a planner that looked and selected nothing is `success` and 0, and the report says so.
 - Add mutant row `runstatus-never-failed` (the `failed` branch of the status rule is removed). It must be killed.
 - Retarget `runstatus-always-success` (the whole status expression becomes `"success"`) and `planner-keeps-unknown-hunks` (the refusal is removed; the updated `agents.test.ts:71` kills it).
 
@@ -438,7 +438,7 @@ These need an API key and a little spend. They are approved and get their own pl
 |---|---|---|---|
 | A | Re-record all fixtures through `PROVIDER=record` on current models | Real token usage, so the cost line becomes true. Fixtures that come from the record path the README documents, which the current ones do not (1.3) | The README states what the token numbers are (Task 1) |
 | B | Grow the dataset: cases the verifier should refute, repeated samples per case, and a `category` enum in the reviewer schema as the identity of an issue | A measurement of the verifier, which today has none (0 refutations in 10 verdicts). An identity for votes, grouping and eval matching, replacing location and title text | The README says the verifier's effect is unmeasured on this data, and lists the vote rule's weakness |
-| C | An eval case with instructions embedded in the diff | Evidence on the main security seam of a tool that feeds untrusted code to a model | Listed under Limitations, with the carve-out that a planner which selects nothing is `success` and exits 0 |
+| C | An eval case with instructions embedded in the diff | Evidence on the main security seam of a tool that feeds untrusted code to a model | Listed under Limitations, with the carve-out that, on a diff with no coverage gap, a planner which selects nothing is `success` and exits 0 |
 
 A and B go together: any prompt or schema change orphans the fixtures, so do both in one recording pass.
 
@@ -454,7 +454,7 @@ A and B go together: any prompt or schema change orphans the fixtures, so do bot
 
 ## 13. Resume state
 
-Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B6 have landed. The re-reviews of B1 to B4 have run; the re-review of B5 and of B6 are still to come. A clean sweep by a fresh reader and a break-it stage follow before the merge decision. `hardening` merges to `main` only as a whole, on the controller's decision.
+Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B9 have landed. The re-reviews of B1 to B7 and two clean sweeps have run; the re-reviews of B8 and B9 are still to come. A final clean sweep by a fresh reader and a break-it stage follow before the merge decision. `hardening` merges to `main` only as a whole, on the controller's decision.
 
 | Part | State | Commits |
 |---|---|---|
@@ -468,6 +468,7 @@ Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B6 have landed. T
 | B6, README truth and pins | done: README sentences about exit codes, filesystem IO, the eval metrics, the re-record steps and binary sections corrected against the code, the demo pin asserts each kept finding, the mutation script counts a timeout as an error and checks the repository top level, and a row pins the eval's match tolerance | `c10b2e6` to `254c8dd`, then this plan edit |
 | B7, exit codes and small items | done: the README states the one `failed` rule, pinned by an exit-code table through the review CLI; the reason for a planner that selects nothing beside a coverage gap reads "nothing was reviewed (see Coverage gaps)"; `errorLabel` never throws; the bidirectional controls print as a space; the no-network pin scans every file under `src` | the commits after `f23e6a4` |
 | B8, the coverage seam ruled on the model, and the hunk clamp | done: the parser records the input lines it could not place, so a section holding one is a coverage gap and hunk-header-shaped lines outside every hunk are one gap; a leading byte order mark is removed; a lone-CR section that starts with its `diff --git` line is one more gap; a binary section with no hunk is one gap; a file that is not UTF-8 text is named as such; a finding's range is cut to its hunk | the commits after `a4a24cc` |
+| B9, small items from the final sweeps | done: a lone-CR line outside a section is cut at each carriage return and listed when a piece starts with `diff --git` or is shaped like a hunk header, and the gap's reason says "diff or hunk header"; the eval exits 2 on no case or an orphan `.truth.json`, and the review CLI exits 2 on any argument count but one; every stderr line that can carry file or error text goes through one `oneLine`; `&` is escaped in the report; pins for the group line, the trace parents, the list-marker bound, greedy defect matching, the replay mode never building the SDK client and the network pattern; the mutation script's start check covers the whole work tree, with one row per new rule and pin; README Limitations sentences and this plan's stale lines corrected | the commits after `8c926f6` |
 
 Deferred, with an owner and a slot. The owner is the controller. The slot is the recording plan for decisions A, B and C (section 11), written when this branch merges; each item is a named task there.
 
@@ -481,4 +482,4 @@ Not changed on this branch, and listed in the final report: dead code that preda
 
 This plan was reviewed twice by an independent reader. The first review's findings are folded in above: the CLI provider seam (decision 13), the wider `failed` rule and refused plan items (decisions 3 and 6), the reversal of title-gated votes (decision 8), the fixed row accounting for the mutation table, and the README region check (decision 11). The second review's findings are folded in too: the eval verdict count (7), the order-independent duplicate rule, the demo pin test, the strict fixture schema, the exit-code carve-out, and the row retargets.
 
-Next step: the re-review of B5 and B6, then a clean sweep by a fresh reader and the break-it stage; the controller's merge decision comes after them, then the recording plan.
+Next step: the re-review of B8 and B9, then a final clean sweep by a fresh reader and the break-it stage; the controller's merge decision comes after them, then the recording plan.
