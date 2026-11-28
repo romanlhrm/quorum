@@ -166,6 +166,12 @@ describe("matchFindings", () => {
       expect([s.fp, s.dup]).toEqual([2, 0]);
     });
 
+    test("a clean case, one title from three lenses on lines 10-12, 12-14 and 14-16: one false positive and two duplicates (README Limitations, C3-N5)", () => {
+      const findings = [fl("security", 10, 12, "a.ts", "SQL injection"), fl("correctness", 12, 14, "a.ts", "SQL injection"), fl("performance", 14, 16, "a.ts", "SQL injection")];
+      const s = scoreCase(matchFindings(findings, { kind: "clean" }, tolerance), 0);
+      expect([s.fp, s.dup]).toEqual([1, 2]);
+    });
+
     test("a clean case, two lenses on one line, titles that differ only in case: one false positive, one duplicate (B5, class S)", () => {
       const findings = [fl("security", 5, 5, "a.ts", "SQL Injection"), fl("correctness", 5, 5, "a.ts", "sql injection")];
       const s = scoreCase(matchFindings(findings, { kind: "clean" }, tolerance), 0);
