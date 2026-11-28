@@ -70,6 +70,28 @@ describe("one home for location and identity: no inline second definition (A2-I5
   });
 });
 
+describe("one definition of why a run failed (T4-M3) and of what survives the verifier step (T5-M3)", () => {
+  const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")];
+
+  test("only aggregate.ts words why nothing was reviewed", () => {
+    const words = ["no reviewer succeeded", "every plan item was refused", "no hunk could be reviewed"];
+    expect(srcFiles.length).toBeGreaterThan(20);
+    for (const file of srcFiles.filter((f) => !/[\\/]aggregate\.ts$/.test(f))) {
+      const text = readFileSync(file, "utf8");
+      expect({ file, words: words.filter((w) => text.includes(w)) }).toEqual({ file, words: [] });
+    }
+  });
+
+  test("only verdict.ts compares a drop reason with a named reason", () => {
+    const compares = /droppedBy\s*[!=]==?\s*["'`]/;
+    expect(compares.test('vf.droppedBy !== "refuted"')).toBe(true);
+    expect(compares.test("f.droppedBy === reason")).toBe(false);
+    for (const file of srcFiles.filter((f) => !/[\\/]verdict\.ts$/.test(f))) {
+      expect({ file, compares: compares.test(readFileSync(file, "utf8")) }).toEqual({ file, compares: false });
+    }
+  });
+});
+
 describe("one enumeration of reviewable hunks", () => {
   const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")].filter((f) => !/[\\/](parse-diff|hunk-lookup)\.ts$/.test(f));
   // A read of a section's hunks or binary flag: property access, element access or destructuring.

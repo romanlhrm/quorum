@@ -77,6 +77,23 @@ function bySeverityThenLocation(a: VerifiedFinding, b: VerifiedFinding): number 
 }
 
 /**
+ * Why nothing was reviewed, or null when something was: the one definition, read by the status rule and the report.
+ * Nothing was reviewed when the planner failed, or tasks (or refused plan items or diff gaps) existed and no reviewer returned.
+ */
+export function failureReason(failedNodes: readonly FailedNode[], coverage: Coverage): string | null {
+  const planner = failedNodes.find((n) => n.type === "planner");
+  if (planner) return planner.reason;
+  const refusedItems = failedNodes.filter((n) => n.type === "plan-item" || n.type === "diff").length;
+  if (coverage.plannedTasks + refusedItems === 0 || coverage.reviewedTasks > 0) return null;
+  if (coverage.plannedTasks > 0) {
+    const failed = failedNodes.filter((n) => n.type === "reviewer").length;
+    return `no reviewer succeeded (${failed} of ${coverage.plannedTasks} failed)`;
+  }
+  if (failedNodes.some((n) => n.type === "plan-item")) return "every plan item was refused";
+  return "no hunk could be reviewed (see Coverage gaps)";
+}
+
+/**
  * Pure: turn verified findings into the final report. Computes each finding's
  * cross-concern vote count, applies the keep decision, splits kept vs dropped
  * (dropped retained for transparency), and derives the run status: failed when
@@ -99,9 +116,7 @@ export function aggregate(input: AggregateInput): ReviewReport {
   kept.sort(bySeverityThenLocation);
   dropped.sort(bySeverityThenLocation);
 
-  const plannerFailed = input.failedNodes.some((n) => n.type === "planner");
-  const refusedItems = input.failedNodes.filter((n) => n.type === "plan-item" || n.type === "diff").length;
-  const nothingReviewed = plannerFailed || (input.coverage.plannedTasks + refusedItems > 0 && input.coverage.reviewedTasks === 0);
+  const nothingReviewed = failureReason(input.failedNodes, input.coverage) !== null;
   const runStatus: RunStatus = nothingReviewed ? "failed" : input.failedNodes.length > 0 ? "partial" : "success";
 
   return {

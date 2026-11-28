@@ -146,6 +146,25 @@ describe("aggregate", () => {
       expect(r.runStatus).toBe("partial");
       expect(r.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 1 });
     });
+
+    test("why a run failed is one function, and the status rule reads it (T4-M3)", async () => {
+      const { failureReason } = await import("../../src/domain/agents/aggregate.ts");
+      const gap = { nodeId: "diff:0#0", type: "diff", concern: null, file: "a.ts", reason: "repeats path" } as const;
+      const shapes: Array<[AggregateInput["failedNodes"], AggregateInput["coverage"], string | null]> = [
+        [[planner], { plannedTasks: 0, reviewedTasks: 0 }, "boom"],
+        [[reviewer, reviewer], { plannedTasks: 2, reviewedTasks: 0 }, "no reviewer succeeded (2 of 2 failed)"],
+        [[refusedItem], { plannedTasks: 0, reviewedTasks: 0 }, "every plan item was refused"],
+        [[gap], { plannedTasks: 0, reviewedTasks: 0 }, "no hunk could be reviewed (see Coverage gaps)"],
+        [[], { plannedTasks: 0, reviewedTasks: 0 }, null],
+        [[reviewer], { plannedTasks: 2, reviewedTasks: 1 }, null],
+        [[gap], { plannedTasks: 1, reviewedTasks: 1 }, null],
+      ];
+      for (const [failedNodes, coverage, reason] of shapes) {
+        expect({ coverage, reason: failureReason(failedNodes, coverage) }).toEqual({ coverage, reason });
+        const status = aggregate({ ...base, items: [], failedNodes, coverage }).runStatus;
+        expect({ coverage, failed: status === "failed" }).toEqual({ coverage, failed: reason !== null });
+      }
+    });
   });
 
   test("the produced report validates against the ReviewReport schema", async () => {

@@ -2,7 +2,7 @@ import { decideKeep, type KeepConfig } from "../domain/agents/decide-keep.ts";
 import type { Diff } from "../domain/diff/diff.types.ts";
 import { runReview, type ReviewDeps } from "../domain/orchestrator.ts";
 import type { TruthManifest } from "../domain/schemas/eval.ts";
-import type { VerifiedFinding } from "../domain/schemas/verdict.ts";
+import { survivesVerifier, type VerifiedFinding } from "../domain/schemas/verdict.ts";
 import { matchFindings } from "./matcher.ts";
 import { aggregateScores, scoreCase, type AggregateScore, type CaseScore } from "./scorer.ts";
 
@@ -63,7 +63,7 @@ export async function runEval(
     onScores.push(scoreCase(matchFindings(on, c.truth, tolerance), defects));
     offScores.push(scoreCase(matchFindings(combined, c.truth, tolerance), defects));
 
-    const verifierKept = combined.filter((vf) => vf.droppedBy !== "refuted" && vf.droppedBy !== "low-confidence");
+    const verifierKept = combined.filter((vf) => survivesVerifier(vf.droppedBy));
     verifierScores.push(scoreCase(matchFindings(verifierKept, c.truth, tolerance), defects));
     for (const vf of combined) verdicts[vf.verdict.unverified ? "unverified" : vf.verdict.outcome]++;
 

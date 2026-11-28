@@ -84,3 +84,10 @@ describe("decideKeep", () => {
     expect(d.droppedBy).toBeNull();
   });
 });
+
+describe("survives the verifier step: one predicate beside DropReason (T5-M3)", () => {
+  test("kept and dropped by the keep rule survive; refuted and low-confidence do not", async () => {
+    const { survivesVerifier } = await import("../../src/domain/schemas/verdict.ts");
+    expect([null, "keep-rule", "refuted", "low-confidence"].map((r) => survivesVerifier(r as never))).toEqual([true, true, false, false]);
+  });
+});

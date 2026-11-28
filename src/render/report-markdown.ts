@@ -1,6 +1,7 @@
 import type { ReviewReport } from "../domain/schemas/report.ts";
 import type { DropReason, VerifiedFinding } from "../domain/schemas/verdict.ts";
 import { sameIssue } from "../domain/agents/same-issue.ts";
+import { failureReason } from "../domain/agents/aggregate.ts";
 
 const SEVERITY_EMOJI: Record<string, string> = {
   critical: "🔴",
@@ -56,23 +57,10 @@ function renderGroup(group: VerifiedFinding[]): string {
   return parts.join("\n");
 }
 
-/** Why a failed run reviewed nothing, read from the failed nodes and the coverage. */
-function failureReason(report: ReviewReport): string {
-  const planner = report.failedNodes.find((n) => n.type === "planner");
-  if (planner) return planner.reason;
-  const { plannedTasks } = report.coverage;
-  if (plannedTasks > 0) {
-    const failed = report.failedNodes.filter((n) => n.type === "reviewer").length;
-    return `no reviewer succeeded (${failed} of ${plannedTasks} failed)`;
-  }
-  if (report.failedNodes.some((n) => n.type === "plan-item")) return "every plan item was refused";
-  return "no hunk could be reviewed (see Coverage gaps)";
-}
-
 /** Render a review report as human-facing Markdown. Pure. */
 export function renderReportMarkdown(report: ReviewReport): string {
   const failed = report.runStatus === "failed";
-  const reason = failed ? failureReason(report) : "";
+  const reason = failed ? (failureReason(report.failedNodes, report.coverage) ?? "") : "";
   const reviewed =
     failed && report.coverage.plannedTasks === 0
       ? reason

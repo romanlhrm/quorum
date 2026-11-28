@@ -33,6 +33,11 @@ export type VerifierVerdict = z.infer<typeof VerifierVerdict>;
 export const DropReason = z.enum(["refuted", "low-confidence", "keep-rule"]);
 export type DropReason = z.infer<typeof DropReason>;
 
+/** Survives the verifier step: neither refuted nor upheld below the threshold (the keep rule is not applied). */
+export function survivesVerifier(droppedBy: DropReason | null): boolean {
+  return droppedBy !== "refuted" && droppedBy !== "low-confidence";
+}
+
 /** A finding plus its verdict and the keep decision's provenance. */
 export const VerifiedFinding = RawFinding.extend({
   verdict: VerifierVerdict,
