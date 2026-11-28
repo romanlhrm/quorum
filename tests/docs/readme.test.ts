@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { main as evalMain } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import type { EvalResult } from "../../src/eval/run-eval.ts";
 import { renderEvalTable } from "../../src/render/eval-table.ts";
@@ -55,7 +56,23 @@ async function renderedDemo(): Promise<string[]> {
   return lines(out);
 }
 
-const EXACT_LINES = ["**Status:**", "## Findings", "_Kept by"];
+/** What `bun run eval` prints to stdout, from the committed fixtures. */
+async function evalStdout(): Promise<string[]> {
+  let out = "";
+  const realOut = process.stdout.write;
+  const realErr = process.stderr.write;
+  process.stdout.write = ((s: string | Uint8Array) => ((out += String(s)), true)) as typeof process.stdout.write;
+  process.stderr.write = (() => true) as typeof process.stderr.write;
+  try {
+    expect(await evalMain([], {})).toBe(0);
+  } finally {
+    process.stdout.write = realOut;
+    process.stderr.write = realErr;
+  }
+  return lines(out);
+}
+
+const EXACT_LINES =["#", "**Status:**", "_Kept by"];
 
 describe("README eval region", () => {
   test("equals the rendered eval baseline", () => {
@@ -63,6 +80,13 @@ describe("README eval region", () => {
     const rendered = lines(renderEvalTable(readBaseline()));
     rendered.pop(); // the newline that ends the render
     expect(region).toEqual(rendered);
+  });
+
+  test("equals what the eval CLI prints", async () => {
+    const region = trimOneBlank(between(readme(), "<!-- eval:start -->", "<!-- eval:end -->"));
+    const printed = await evalStdout();
+    printed.pop(); // the newline that ends the table
+    expect(region).toEqual(printed);
   });
 
   test("sits outside a code fence", () => {
@@ -82,7 +106,7 @@ describe("README eval region", () => {
 });
 
 describe("README demo block", () => {
-  test("every line is a prefix of a rendered report line, in order", async () => {
+  test("the block matches the rendered report line for line", async () => {
     const block = trimOneBlank(between(readme(), "<!-- demo:start -->", "<!-- demo:end -->"));
     expect(block[0]).toBe("```");
     expect(block[block.length - 1]).toBe("```");
@@ -90,15 +114,16 @@ describe("README demo block", () => {
     expect(body.length).toBeGreaterThan(0);
 
     const rendered = await renderedDemo();
-    let at = 0;
-    for (const line of body) {
+    rendered.pop(); // the newline that ends the report
+    // Same number of lines: a missing or extra line is a failure.
+    expect(body.length).toBe(rendered.length);
+    body.forEach((line, i) => {
+      const r = rendered[i]!;
       const exact = EXACT_LINES.some((p) => line.startsWith(p)) || line === "";
-      const text = !exact && line.endsWith(" ...") ? line.slice(0, -4) : line;
-      expect(text === "" && line !== "").toBe(false);
-      const next = rendered.findIndex((r, i) => i >= at && (exact ? r === text : r.startsWith(text)));
-      expect({ line, found: next >= 0 }).toEqual({ line, found: true });
-      at = next + 1;
-    }
+      // Only a line that is not exact may be cut, and only by a trailing " ...".
+      const ok = exact ? line === r : line === r || (line.endsWith(" ...") && r.startsWith(line.slice(0, -4)) && line.length > 4);
+      expect({ i, line, ok }).toEqual({ i, line, ok: true });
+    });
     expect(body.some((l) => l.startsWith("**Status:**"))).toBe(true);
     expect(body.some((l) => l.startsWith("## Findings"))).toBe(true);
     expect(body.some((l) => l.startsWith("_Kept by"))).toBe(true);

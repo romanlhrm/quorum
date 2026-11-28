@@ -13,11 +13,11 @@ import { errorLabel, internalError } from "./internal-error.ts";
 
 const DATASET_DIR = "eval/dataset";
 const BASELINE_PATH = "eval/baseline.json";
-const MATCH_TOLERANCE = 3; // a finding matches within ±3 lines; concern must match
+export const MATCH_TOLERANCE = 3; // a finding matches within ±3 lines; concern must match
 const REPLAY_HINT =
   "Replay mode only knows the committed fixtures. To run the eval live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run eval";
 
-function loadCases(dir: string): EvalCase[] {
+export function loadCases(dir: string): EvalCase[] {
   const names = readdirSync(dir)
     .filter((f) => f.endsWith(".diff"))
     .map((f) => f.slice(0, -".diff".length))

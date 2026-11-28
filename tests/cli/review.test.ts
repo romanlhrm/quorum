@@ -305,7 +305,7 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     process.stdout.write = (() => {
       throw new Error(`EPIPE: broken pipe, write ${dir}`);
     }) as typeof process.stdout.write;
-    expect(await reviewMain(["examples/demo.diff"], {})).toBe(4);
+    await expect(reviewMain(["examples/demo.diff"], {})).resolves.toBe(4);
     expectOneSafeLine();
   });
 
@@ -321,7 +321,7 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
         throw new TypeError("no provider today");
       },
     };
-    expect(await reviewMain(["examples/demo.diff"], {}, deps)).toBe(4);
+    await expect(reviewMain(["examples/demo.diff"], {}, deps)).resolves.toBe(4);
     expect(err).toBe("internal error (TypeError): no provider today\n");
   });
 
@@ -331,7 +331,7 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
         throw new Error("first line\nsecond line\r\nthird line");
       },
     };
-    expect(await reviewMain(["examples/demo.diff"], {}, deps)).toBe(4);
+    await expect(reviewMain(["examples/demo.diff"], {}, deps)).resolves.toBe(4);
     expect(err).toBe("internal error (Error): first line\n");
   });
 

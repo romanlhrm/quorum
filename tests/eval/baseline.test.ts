@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { loadCases as loadDatasetCases, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
@@ -8,25 +8,12 @@ import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import { runReview } from "../../src/domain/orchestrator.ts";
 import type { Clock } from "../../src/domain/ports/clock.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
-import { TruthManifest } from "../../src/domain/schemas/eval.ts";
-import { runEval, type EvalCase, type EvalResult } from "../../src/eval/run-eval.ts";
+import { runEval, type EvalResult } from "../../src/eval/run-eval.ts";
 
 const DIR = "eval/dataset";
 const BASELINE = "eval/baseline.json";
 const FIXTURES = "fixtures/llm";
-const MATCH_TOLERANCE = 3; // the same tolerance src/cli/eval.ts uses
-
-function loadCases(): EvalCase[] {
-  return readdirSync(DIR)
-    .filter((f) => f.endsWith(".diff"))
-    .map((f) => f.slice(0, -5))
-    .sort()
-    .map((name) => ({
-      name,
-      diff: parseDiff(readFileSync(join(DIR, `${name}.diff`), "utf8")),
-      truth: TruthManifest.parse(JSON.parse(readFileSync(join(DIR, `${name}.truth.json`), "utf8"))),
-    }));
-}
+const loadCases = () => loadDatasetCases(DIR); // the loader and the tolerance are the eval CLI's own
 
 function counterClock(): Clock {
   let t = 0;

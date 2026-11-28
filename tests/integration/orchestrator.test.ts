@@ -276,6 +276,7 @@ describe("runReview: the committed demo", () => {
     expect(report.coverage.plannedTasks).toBeGreaterThan(0);
     expect(report.coverage.reviewedTasks).toBe(report.coverage.plannedTasks);
     expect(report.failedNodes).toEqual([]);
+    expect(report.droppedFindings).toEqual([]);
   });
 });
 
