@@ -61,6 +61,14 @@ describe("renderReportMarkdown", () => {
     expect(md).toContain("Reviewed 2 of 3 planned tasks");
     expect(md).toContain("## Coverage gaps (1)");
   });
+
+  test("a single kept finding is counted as '1 kept', not as a group count (A2-M12 N22)", () => {
+    expect(md).toContain("## Findings (1 kept)\n");
+  });
+
+  test("a drop line names the outcome, the confidence and the verifier's reasoning (A2-M12 N20, N24)", () => {
+    expect(md).toContain("- src/api.ts:80 · security: “Issue d1”: refuted (0.85): judged\n");
+  });
 });
 
 describe("renderReportMarkdown when nothing was reviewed", () => {
@@ -87,6 +95,14 @@ describe("renderReportMarkdown when nothing was reviewed", () => {
     expect(md).not.toContain("Reviewed 0 of 0 planned tasks");
     expect(md).not.toContain("No findings survived verification.");
     expect(md).not.toContain("The planner selected nothing for review.");
+  });
+
+  test("the Status line itself carries the failure reason when no task was planned, and the task count otherwise (T4-M7)", () => {
+    const status = (md: string) => md.split("\n").find((l) => l.startsWith("**Status:**"));
+    const planner = run([{ nodeId: "planner", type: "planner", concern: null, file: null, reason: "planner exploded" }], 0);
+    expect(status(planner)).toBe("**Status:** failed · **Files:** 1 · **Hunks:** 1 · planner exploded");
+    const reviewers = run([{ nodeId: "t:a#0:security", type: "reviewer", concern: "security", file: "a.ts", reason: "r1" }], 2);
+    expect(status(reviewers)).toBe("**Status:** failed · **Files:** 1 · **Hunks:** 1 · Reviewed 0 of 2 planned tasks");
   });
 
   test("every reviewer failed: the reason counts the failed reviewers against the planned tasks", () => {
@@ -326,6 +342,12 @@ describe("report grouping: a finding joins a group only when it is the same issu
       expect(md).not.toContain("verifier upheld");
     });
   }
+
+  test("kept findings with an empty title on one line render as separate groups (T7 re-review)", () => {
+    const md = renderReportMarkdown(kept([at("e1", "security", 5, 5, ""), at("e2", "correctness", 5, 5, "")]));
+    expect(md.match(/^### /gm)).toHaveLength(2);
+    expect(md).toContain("## Findings (2 kept)");
+  });
 
   test("one issue from two kept findings is '1 issue', not '1 issues' (A2-M6)", () => {
     const md = renderReportMarkdown(kept([at("p", "security", 5, 5, "SQL injection"), at("q", "correctness", 5, 5, "SQL injection")]));

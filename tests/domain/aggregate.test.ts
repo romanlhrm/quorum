@@ -32,12 +32,21 @@ describe("dedupeWithinConcern", () => {
     ]);
   });
   test("dedupeWithinConcern keeps the survivor's hunkIndex", () => {
-    const a = { ...f("a", "correctness", 10, 12), hunkIndex: 2 };
-    const b = { ...f("b", "correctness", 11, 13), hunkIndex: 5 };
+    // The later finding is the more severe one: the survivor is still the first-seen finding (T8-M3).
+    const a = { ...f("a", "correctness", 10, 12, "medium"), hunkIndex: 2 };
+    const b = { ...f("b", "correctness", 11, 13, "high"), hunkIndex: 5 };
     const out = dedupeWithinConcern([a, b]);
     expect(out).toHaveLength(1);
     expect(out[0]!.id).toBe("a");
     expect(out[0]!.hunkIndex).toBe(2);
+    expect(out[0]!.severity).toBe("high");
+  });
+  test("two equal rationales are kept once, and the first non-null fix wins (A2-M12 N5, N6)", () => {
+    const a = { ...f("a", "correctness", 10, 12), rationale: "same", suggestedFix: "first" };
+    const b = { ...f("b", "correctness", 11, 13), rationale: "same", suggestedFix: "second" };
+    const [out] = dedupeWithinConcern([a, b]);
+    expect(out!.rationale).toBe("same");
+    expect(out!.suggestedFix).toBe("first");
   });
   test("keeps the first-seen order and does not merge same-concern findings in another file or on disjoint lines", () => {
     const other = { ...f("b", "correctness", 10, 12), file: "b.ts" };
@@ -104,6 +113,23 @@ describe("aggregate", () => {
     const f1 = report.findings.find((x) => x.id === "f1")!;
     expect(f1.reviewerVotes).toBe(2);
     expect(f1.keptBy).toContain("verifier");
+  });
+
+  test("kept findings are ordered by severity, then file, then first line; dropped ones the same way (A2-M12 N7, N8, N9)", () => {
+    const at = (id: string, file: string, line: number, severity: Severity) => ({ ...f(id, "correctness", line, line, severity), file });
+    const order = (list: Array<{ id: string }>) => list.map((x) => x.id);
+    const kept = [
+      at("b30", "b.ts", 30, "critical"),
+      at("a30", "a.ts", 30, "critical"),
+      at("a5", "a.ts", 5, "critical"),
+      at("b5", "b.ts", 5, "high"),
+    ];
+    const keptReport = aggregate({ ...base, items: kept.map((finding) => ({ finding, verdict: v(finding.id, "upheld") })), failedNodes: [] });
+    expect(order(keptReport.findings)).toEqual(["a5", "a30", "b30", "b5"]);
+    // Medium findings with one vote each are dropped by the keep rule, in the same order.
+    const lone = [at("y2", "b.ts", 2, "medium"), at("x9", "a.ts", 9, "medium"), at("x1", "a.ts", 1, "medium"), at("z1", "a.ts", 1, "low")];
+    const dropReport = aggregate({ ...base, items: lone.map((finding) => ({ finding, verdict: v(finding.id, "upheld") })), failedNodes: [] });
+    expect(order(dropReport.droppedFindings)).toEqual(["x1", "x9", "y2", "z1"]);
   });
 
   test("run status is success with no failed nodes, partial otherwise", () => {

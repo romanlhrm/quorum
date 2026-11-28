@@ -145,12 +145,11 @@ describe("runReview: a run that reviewed nothing is failed", () => {
     const gaps = report.failedNodes.filter((n) => n.type === "plan-item");
     expect(gaps).toHaveLength(1);
     expect(gaps[0]!.file).toBe("ghost.ts");
-    expect(gaps[0]!.reason).toContain("ghost.ts");
-    expect(gaps[0]!.reason).toContain("3");
+    expect(gaps[0]!.reason).toBe("plan item refused: no hunk 3 in ghost.ts");
     expect(trace.filter((r) => r.type === "reviewer")).toHaveLength(0);
   });
 
-  test("a plan item naming an unknown file is refused, listed as a coverage gap, and the run is partial when another item was reviewed", async () => {
+  test("a plan item naming an unknown hunk of a known file is refused, listed as a coverage gap, and the run is partial when another item was reviewed", async () => {
     const provider = scripted({
       planItems: [
         { file: "app.ts", hunkIndex: 0, concerns: ["correctness", "security"], reason: "x" },

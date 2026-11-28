@@ -174,4 +174,18 @@ describe("runEval", () => {
     });
     expect(table).toContain("verifier: precision 43% → 43% (no change), recall 100% → 100% (no cost)");
   });
+
+  test("a step that lowers precision reads (loss) and one that lowers recall reads (cost), and the gains read (gain) (A2-I11)", () => {
+    const score = (precision: number, recall: number) => ({ defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall, precision, falsePositiveRate: 0 });
+    const table = renderEvalTable({
+      verdicts: { upheld: 1, refuted: 0, unverified: 0 },
+      withoutVerifier: score(0.5, 0.5),
+      verifierOnly: score(0.4, 0.4), // the verifier step loses both
+      withVerifier: score(0.6, 0.6), // the keep rule step gains both
+      sensitivity: [],
+      perCase: [],
+    });
+    expect(table).toContain("verifier: precision 50% → 40% (loss), recall 50% → 40% (cost)");
+    expect(table).toContain("then keep rule: precision 40% → 60% (gain), recall 40% → 60% (gain)");
+  });
 });

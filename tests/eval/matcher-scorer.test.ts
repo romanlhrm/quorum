@@ -4,7 +4,7 @@ import { aggregateScores, scoreCase } from "../../src/eval/scorer.ts";
 import type { Concern } from "../../src/domain/schemas/common.ts";
 import type { PlantedDefect, TruthManifest } from "../../src/domain/schemas/eval.ts";
 
-function fl(concern: Concern, lineStart: number, lineEnd: number, file = "a.ts", title = `${concern} at ${lineStart}`): FindingLike {
+function fl(concern: Concern, lineStart: number, lineEnd: number, file = "a.ts", title = `${concern} @${lineStart}#`): FindingLike {
   return { file, concern, lineStart, lineEnd, title };
 }
 function defect(concern: Concern, lineStart: number, lineEnd: number, file = "a.ts"): PlantedDefect {
@@ -14,7 +14,7 @@ function defect(concern: Concern, lineStart: number, lineEnd: number, file = "a.
 describe("matchFindings", () => {
   const tolerance = 3;
 
-  test("every finding in a CLEAN case is a false positive", () => {
+  test("every finding of a distinct issue in a CLEAN case is a false positive", () => {
     const truth: TruthManifest = { kind: "clean" };
     const r = matchFindings([fl("security", 5, 5), fl("performance", 9, 9)], truth, tolerance);
     expect(r.matched).toHaveLength(0);
@@ -28,6 +28,14 @@ describe("matchFindings", () => {
     expect(r.matched).toHaveLength(1);
     expect(r.missed).toHaveLength(0);
     expect(r.falsePositives).toHaveLength(0);
+  });
+
+  test("the tolerance reaches both ways: a finding 3 lines above the defect matches, 4 lines above does not (A2-M12 N12)", () => {
+    const truth: TruthManifest = { kind: "defect", defects: [defect("correctness", 10, 10)] };
+    expect(matchFindings([fl("correctness", 7, 7)], truth, tolerance).matched).toHaveLength(1);
+    expect(matchFindings([fl("correctness", 6, 6)], truth, tolerance).matched).toHaveLength(0);
+    expect(matchFindings([fl("correctness", 13, 13)], truth, tolerance).matched).toHaveLength(1);
+    expect(matchFindings([fl("correctness", 14, 14)], truth, tolerance).matched).toHaveLength(0);
   });
 
   test("a right-location finding with the WRONG concern does not match", () => {
@@ -174,6 +182,19 @@ describe("scoreCase + aggregateScores", () => {
     expect(agg.recall).toBeCloseTo(1);
     expect(agg.falsePositiveRate).toBeCloseTo(0.5); // 1 fp / 2 findings
     expect(agg.dup).toBe(0);
+  });
+
+  test("the aggregate of cases with no defects has recall 1, and of cases with no findings has precision 1 (A2-M12 N15, N16)", () => {
+    const quiet = scoreCase(matchFindings([], { kind: "clean" }, 3), 0);
+    const agg = aggregateScores([quiet, quiet]);
+    expect([agg.defects, agg.findings]).toEqual([0, 0]);
+    expect([agg.recall, agg.precision, agg.falsePositiveRate]).toEqual([1, 1, 0]);
+    // No defects but findings: recall stays 1, precision is 0.
+    const noisy = aggregateScores([scoreCase(matchFindings([fl("security", 5, 5)], { kind: "clean" }, 3), 0)]);
+    expect([noisy.recall, noisy.precision]).toEqual([1, 0]);
+    // Defects but no findings: recall is 0, precision stays 1.
+    const silent = aggregateScores([scoreCase(matchFindings([], { kind: "defect", defects: [defect("security", 5, 5)] }, 3), 1)]);
+    expect([silent.recall, silent.precision]).toEqual([0, 1]);
   });
 
   test("aggregate sums duplicates and counts findings after they are removed", () => {

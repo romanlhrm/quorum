@@ -63,6 +63,12 @@ describe("decideKeep", () => {
     expect(decideKeep(verdict("refuted", 0.9), finding("high"), 5, cfg).droppedBy).toBe("refuted");
   });
 
+  test("a refuted finding below the threshold is dropped as refuted, not for low confidence (A2-I10)", () => {
+    const d = decideKeep(verdict("refuted", 0.3), finding("high"), 5, cfg);
+    expect(d.keep).toBe(false);
+    expect(d.droppedBy).toBe("refuted");
+  });
+
   test("an upheld finding below the threshold is dropped for low confidence", () => {
     expect(decideKeep(verdict("upheld", 0.5), finding("high"), 5, cfg).droppedBy).toBe("low-confidence");
   });
