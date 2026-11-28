@@ -84,6 +84,28 @@ const MUTS: M[] = [
   { id: "cli-partial-returns-before-report", file: "src/cli/review.ts", find: "  const { report, trace } = outcome;\n", replace: '  const { report, trace } = outcome;\n  if (report.runStatus === "partial") return 1;\n' },
   { id: "reviewer-fatal-not-rethrown-before-verify", file: "src/domain/orchestrator.ts", find: "  if (fatal) throw fatal;\n\n  // Task order", replace: "\n  // Task order" },
   { id: "aggregator-trace-partial-as-success", file: "src/domain/orchestrator.ts", find: "      status: report.runStatus,", replace: '      status: report.runStatus === "partial" ? "success" : report.runStatus,' },
+  // The parser: an empty line inside open counts is context, the "" after a final newline is no line, and a hunk records its counts.
+  { id: "parse-no-blank-context", file: "src/domain/diff/parse-diff.ts", find: 'const marker = line === "" && open ? " " : line[0];', replace: "const marker = line[0];" },
+  { id: "parse-blank-context-ignores-counts", file: "src/domain/diff/parse-diff.ts", find: 'const marker = line === "" && open ? " " : line[0];', replace: 'const marker = line === "" ? " " : line[0];' },
+  { id: "parse-keeps-final-empty", file: "src/domain/diff/parse-diff.ts", find: '  if (lines.at(-1) === "") lines.pop(); // the "" after a final newline is not a line of the diff\n', replace: "" },
+  { id: "parse-matches-header-always", file: "src/domain/diff/parse-diff.ts", find: "matchesHeader: oldCursor - oldStart === oldLines && newCursor - newStart === newLines,", replace: "matchesHeader: true," },
+  // One enumeration of reviewable hunks: what is refused, which section owns a path, and who reads it.
+  { id: "enum-allows-no-path", file: "src/domain/diff/hunk-lookup.ts", find: '  if (file === null) return "no path (both sides /dev/null)";\n', replace: "" },
+  { id: "enum-allows-repeated-path", file: "src/domain/diff/hunk-lookup.ts", find: "  if (repeated) return `repeats path ${file} of an earlier section`;\n", replace: "" },
+  { id: "enum-hunkless-claims-path", file: "src/domain/diff/hunk-lookup.ts", find: "    if (f.hunks.length === 0) return; // nothing to review, and no claim on the path\n", replace: "" },
+  { id: "enum-path-oldpath-first", file: "src/domain/diff/hunk-lookup.ts", find: "const file = f.newPath ?? f.oldPath;", replace: "const file = f.oldPath ?? f.newPath;" },
+  { id: "lookup-reads-sections", file: "src/domain/diff/hunk-lookup.ts", find: "  return reviewableHunks(diff).shown.find((h) => h.file === path && h.hunkIndex === hunkIndex)?.hunk;", replace: "  return diff.files.find((f) => (f.newPath ?? f.oldPath) === path)?.hunks[hunkIndex];" },
+  { id: "planner-empty-guard-removed", file: "src/domain/agents/planner.ts", find: "  if (hunks.length === 0) return { tasks: [], refused: [] };\n", replace: "" },
+  { id: "planner-no-task-dedupe", file: "src/domain/agents/planner.ts", find: "      if (tasks.some((t) => t.id === id)) continue; // a repeated item or concern is the same task: plan it once\n", replace: "" },
+  { id: "scheduler-allows-duplicate-ids", file: "src/domain/dag/scheduler.ts", find: '  if (new Set(nodes.map((n) => n.id)).size !== nodes.length) throw new Error("scheduler: duplicate node id");\n', replace: "" },
+  // Every refused hunk reaches the report, a diff with none to review is failed without a planner call, and the CLI guard reads the enumeration.
+  { id: "orchestrator-gaps-not-listed", file: "src/domain/orchestrator.ts", find: '    failedNodes.push({ nodeId: `diff:${g.section}#${g.hunkIndex}`, type: "diff", concern: null, file: g.file, reason: g.reason });\n', replace: "" },
+  { id: "orchestrator-hunkless-calls-planner", file: "src/domain/orchestrator.ts", find: "    return finish([], failedNodes, { runId, diffSummary, coverage: { plannedTasks: 0, reviewedTasks: 0 }, usage, tiering, cfg, runStart, clock, trace, record });\n  }\n\n  // 1. PLAN", replace: "  }\n\n  // 1. PLAN" },
+  { id: "aggregate-diff-gap-not-refused", file: "src/domain/agents/aggregate.ts", find: ' || n.type === "diff"', replace: "" },
+  { id: "render-plan-item-reason-lost", file: "src/render/report-markdown.ts", find: '  if (report.failedNodes.some((n) => n.type === "plan-item")) return "every plan item was refused";\n', replace: "" },
+  { id: "render-diff-gap-reason-as-plan-item", file: "src/render/report-markdown.ts", find: '  return "no hunk could be reviewed (see Coverage gaps)";', replace: '  return "every plan item was refused";' },
+  { id: "cli-guard-ignores-gaps", file: "src/cli/review.ts", find: " && reviewable.gaps.length === 0) {", replace: ") {" },
+  { id: "cli-guard-own-predicate", file: "src/cli/review.ts", find: "  if (reviewable.shown.length === 0 && reviewable.gaps.length === 0) {", replace: "  if (!diff.files.some((f) => !f.binary && f.hunks.length > 0)) {" },
 ];
 
 const root = join(import.meta.dir, "..");
