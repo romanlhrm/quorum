@@ -51,6 +51,39 @@ const MUTS: M[] = [
   { id: "render-unverified-flag-hidden", file: "src/render/report-markdown.ts", find: "const flags = best.verdict.unverified", replace: "const flags = false" },
   { id: "pricing-unknown-model-nonzero", file: "src/domain/agents/pricing.ts", find: "if (!rate) return 0;", replace: "if (!rate) return 1;" },
   { id: "finding-schema-range-refine", file: "src/domain/schemas/finding.ts", find: "(f) => f.lineStart <= f.lineEnd", replace: "() => true" },
+  // A replay fixture must hash to its own name, and its shape is strict at every level.
+  { id: "replay-skips-self-hash", file: "src/adapters/llm/replay-provider.ts", find: "if (recordedFor !== hash) {", replace: "if (false) {" },
+  { id: "fixture-request-not-strict", file: "src/adapters/llm/fixture-store.ts", find: "schemaJson: z.record(z.string(), z.unknown()) })\n      .strict(),", replace: "schemaJson: z.record(z.string(), z.unknown()) })," },
+  { id: "recorder-request-not-resolved", file: "src/adapters/llm/recording-provider.ts", find: "      request: resolved,", replace: "      request: { ...resolved, maxTokens: 0 }," },
+  { id: "fixture-latency-any-number", file: "src/adapters/llm/fixture-store.ts", find: "latencyMs: z.number().min(0),", replace: "latencyMs: z.number()," },
+  { id: "fixture-usage-not-strict", file: "src/adapters/llm/fixture-store.ts", find: "z.number().int().min(0) }).strict(),", replace: "z.number().int().min(0) })," },
+  { id: "fixture-response-not-strict", file: "src/adapters/llm/fixture-store.ts", find: "      })\n      .strict(),\n  })", replace: "      }),\n  })" },
+  { id: "fixture-outer-not-strict", file: "src/adapters/llm/fixture-store.ts", find: "  })\n  .strict();", replace: "  });" },
+  { id: "fixture-input-tokens-any-number", file: "src/adapters/llm/fixture-store.ts", find: "inputTokens: z.number().int().min(0)", replace: "inputTokens: z.number()" },
+  { id: "fixture-output-tokens-any-number", file: "src/adapters/llm/fixture-store.ts", find: "outputTokens: z.number().int().min(0)", replace: "outputTokens: z.number()" },
+  // Dedupe reads the findings in task order, each task id once.
+  { id: "dedupe-completion-order", file: "src/domain/orchestrator.ts", find: "dedupeWithinConcern([...new Set(tasks.map((t) => t.id))].flatMap((id) => findingsByNode.get(id) ?? []))", replace: "dedupeWithinConcern([...findingsByNode.values()].flat())" },
+  { id: "dedupe-repeats-duplicate-ids", file: "src/domain/orchestrator.ts", find: "[...new Set(tasks.map((t) => t.id))].flatMap(", replace: "tasks.map((t) => t.id).flatMap(" },
+  // The usage checks come first in both CLIs.
+  { id: "cli-empty-diff-before-provider", file: "src/cli/review.ts", find: "    mode = resolveMode(env);", replace: "    if (readFileSync(file, \"utf8\").trim() === \"\") return 1;\n    mode = resolveMode(env);" },
+  { id: "eval-dataset-before-provider", file: "src/cli/eval.ts", find: "  let mode: ReturnType<typeof resolveMode>;", replace: "  loadCases(env[\"DATASET_DIR\"] ?? DATASET_DIR);\n  let mode: ReturnType<typeof resolveMode>;" },
+  { id: "eval-dataset-error-not-usage", file: "src/cli/eval.ts", find: "    process.stderr.write(`cannot read the eval dataset in ${datasetDir}: ${why}\\n`);\n    return 2;", replace: "    throw e;" },
+  // The report before the trace, a failed trace write is a warning, and an unexpected throw is exit 4 on one line.
+  { id: "cli-trace-before-report", file: "src/cli/review.ts", find: "  process.stdout.write(renderReportMarkdown(report));\n", replace: "  writeTrace(join(\"runs\", `${runId}.jsonl`), trace);\n  process.stdout.write(renderReportMarkdown(report));\n" },
+  { id: "cli-trace-failure-fatal", file: "src/cli/review.ts", find: "    process.stderr.write(`\\nwarning: trace not written to ${tracePath} (${errorLabel(e)})\\n`);", replace: "    throw e;" },
+  { id: "cli-internal-error-uncaught", file: "src/cli/review.ts", find: "    return internalError(e);", replace: "    throw e;" },
+  { id: "eval-internal-error-uncaught", file: "src/cli/eval.ts", find: "    return internalError(e);", replace: "    throw e;" },
+  { id: "internal-error-exit-not-4", file: "src/cli/internal-error.ts", find: "  return 4;", replace: "  return 1;" },
+  { id: "internal-error-prints-path", file: "src/cli/internal-error.ts", find: "/[\\\\/]/.test(first) ?", replace: "false ?" },
+  // The eval exits 1 and writes no baseline when any case is not success.
+  { id: "eval-baseline-on-unclean", file: "src/cli/eval.ts", find: "if (writeBaseline && unclean.length === 0) {", replace: "if (writeBaseline) {" },
+  { id: "eval-exit-0-on-unclean", file: "src/cli/eval.ts", find: "    return 1;\n  }\n  return 0;", replace: "    return 0;\n  }\n  return 0;" },
+  { id: "eval-unclean-is-failed-only", file: "src/cli/eval.ts", find: 'c.runStatus !== "success"', replace: 'c.runStatus === "failed"' },
+  // A partial run exits 0 and traces as partial; a reviewer fatal makes no verifier call.
+  { id: "cli-exit-partial-is-1", file: "src/cli/review.ts", find: 'report.runStatus === "failed" ? 1 : 0', replace: 'report.runStatus !== "success" ? 1 : 0' },
+  { id: "cli-partial-returns-before-report", file: "src/cli/review.ts", find: "  const { report, trace } = outcome;\n", replace: '  const { report, trace } = outcome;\n  if (report.runStatus === "partial") return 1;\n' },
+  { id: "reviewer-fatal-not-rethrown-before-verify", file: "src/domain/orchestrator.ts", find: "  if (fatal) throw fatal;\n\n  // Task order", replace: "\n  // Task order" },
+  { id: "aggregator-trace-partial-as-success", file: "src/domain/orchestrator.ts", find: "      status: report.runStatus,", replace: '      status: report.runStatus === "partial" ? "success" : report.runStatus,' },
 ];
 
 const root = join(import.meta.dir, "..");
