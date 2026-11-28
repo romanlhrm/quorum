@@ -170,7 +170,7 @@ export function plan(diff, provider, opts?): Promise<{ tasks: ReviewTask[]; refu
 export interface IssueLike { file: string; lineStart: number; lineEnd: number; title: string }
 export function sameLocation(a: Range, b: Range): boolean;                 // today's overlaps()
 export function sameConcernOverlap(a: RawFinding, b: RawFinding): boolean; // dedupe; rule unchanged
-export function sameIssue(a: IssueLike, b: IssueLike): boolean;            // sameLocation + titles equal, or one a prefix of the other, after normalisation
+export function sameIssue(a: IssueLike, b: IssueLike): boolean;            // sameLocation + titles equal after lower-casing and collapsing whitespace, holding a letter or digit
 
 // src/eval/matcher.ts
 export interface FindingLike { file; concern; lineStart; lineEnd; title: string }
@@ -325,7 +325,7 @@ Tests:
 
 **Files:** create `src/domain/agents/same-issue.ts`; modify `src/domain/agents/aggregate.ts`, `src/render/report-markdown.ts`, `src/eval/matcher.ts`, `src/eval/scorer.ts`, `src/eval/run-eval.ts`, `src/render/eval-table.ts`, `scripts/mutate.ts`; tests in new `tests/domain/same-issue.test.ts`, `tests/domain/aggregate.test.ts`, `tests/eval/matcher-scorer.test.ts`, `tests/architecture/boundary.test.ts`
 
-- Move `overlaps` (renamed `sameLocation`) and the title normalisation into `same-issue.ts`, with `sameConcernOverlap` and `sameIssue` as in section 4. `sameIssue` keeps today's title rule: equal, or one a prefix of the other, after normalisation. A title that normalises to nothing is the same issue as no other finding.
+- Move `overlaps` (renamed `sameLocation`) and the title normalisation into `same-issue.ts`, with `sameConcernOverlap` and `sameIssue` as in section 4. `sameIssue` needs titles that are equal after lower-casing, collapsing each run of whitespace to one space and trimming, and a title with no letter or digit is the same issue as no other finding.
 - `dedupeWithinConcern` uses `sameConcernOverlap`. Its result for any input is identical to today's (decision 14).
 - `countVotes` uses `sameLocation`. The vote count for any input is identical to today's (decision 8).
 - `groupSameIssue` (report) uses `sameIssue`.
@@ -335,7 +335,7 @@ Tests:
 
 Tests:
 
-- `sameIssue`: same location and same title, true; same location and prefix title, true; same location and different titles, false; same title on non-overlapping lines, false; same title in another file, false.
+- `sameIssue`: same location and same title, true; same location and prefix title, false; same location and different titles, false; same title on non-overlapping lines, false; same title in another file, false.
 - The cross-lens injection from 1.5, in both list orders (matched finding first, and second): 2 votes, shown once in the report, scored TP 1, FP 0, dup 1.
 - Two defects on one line, each matched by a same-titled finding: TP 2, dup 0.
 - A clean case where two lenses report the same false positive with the same title: FP 1, dup 1.
@@ -462,7 +462,7 @@ Tasks 1 to 10 are done, review A has run, and fix rounds B1 to B4 have landed. `
 | Review A | two whole-branch reviews of `2fae3cd`: the pipeline, fixtures, run status and exit codes (A1), and the keep rule, votes, issue identity, eval, report text and README (A2). Every Critical and Important finding was replayed, confirmed and ruled | none |
 | B1, the coverage seam | done: one enumeration of reviewable hunks, repeated paths and refused hunks listed as coverage gaps, a diff with nothing to review is `failed` | `f2c064d` to `9708593` |
 | B2, replay, CLI and exit codes | done: a fixture must hash to its own file name, exit 4 and the trace warning, the eval exits 1 on a case that is not `success` | `47496de` to `001568f` |
-| B3, votes, same issue, report text | done: a refuted finding does not vote, titles are compared in any script, a group needs every member, untrusted text cannot reshape the report, the program prints no em dash | `133766d` to `e62af8e` |
+| B3, votes, same issue, report text | done: a refuted finding does not vote, the same issue needs equal titles, ignoring only case and whitespace (B5), a group needs every member, untrusted text cannot reshape the report, the program prints no em dash | `133766d` to `e62af8e` |
 | B4, README, comments and pins | done: the README demo and eval blocks are compared with the program's output, README claims are corrected or pinned, the mutation script counts a kill only when a test fails | `f494c44` to `b477248`, then this plan edit |
 
 Deferred, with an owner and a slot. The owner is the controller. The slot is the recording plan for decisions A, B and C (section 11), written when this branch merges; each item is a named task there.
