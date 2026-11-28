@@ -182,6 +182,12 @@ describe("reviewer", () => {
     expect(before.findings).toEqual([]);
     expect(before.rejected).toHaveLength(1);
   });
+
+  test("a kept range is cut to the hunk's first and last new line (hunk 1 holds new lines 10 to 12)", async () => {
+    const { findings, rejected } = await review(hunk1Task, hunk1, fake({ findings: [cited(12, 40), cited(1, 11), cited(5, 50), cited(11, 11)] }));
+    expect(findings.map((f) => [f.lineStart, f.lineEnd])).toEqual([[12, 12], [10, 11], [10, 12], [11, 11]]);
+    expect(rejected).toEqual([]);
+  });
 });
 
 describe("verifier", () => {

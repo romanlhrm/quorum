@@ -323,8 +323,8 @@ describe("runReview: dedupe reads the findings in task order, not in reviewer co
   );
 
   /**
-   * One security task per hunk. Hunk 0's reviewer cites 2-11 (partly outside its hunk, kept) and hunk 1's cites 11,
-   * so the two merge. Both reviewer calls are held until both have arrived, then released one at a time:
+   * One security task per hunk. Hunk 0's reviewer cites 2-11 (partly outside its hunk: kept, and cut to 2-2) and
+   * hunk 1's cites 11, so the two stay apart. Both reviewer calls are held until both have arrived, then released one at a time:
    * `first` finishes, its node completes (a macrotask drains every microtask), then the other one.
    */
   async function run(first: 0 | 1): Promise<{ verifierUsers: string[]; hunkIndexes: number[] }> {
@@ -361,13 +361,58 @@ describe("runReview: dedupe reads the findings in task order, not in reviewer co
     return { verifierUsers, hunkIndexes: [...report.findings, ...report.droppedFindings].map((f) => f.hunkIndex) };
   }
 
-  test("two reviewers finishing in either order give one identical verifier request, and the survivor keeps hunk 0", async () => {
+  test("two reviewers finishing in either order give the same two verifier requests in task order: findings of two hunks never merge", async () => {
     const a = await run(0);
     const b = await run(1);
-    expect(a.verifierUsers).toHaveLength(1);
+    expect(a.verifierUsers).toHaveLength(2);
     expect(b.verifierUsers).toEqual(a.verifierUsers);
-    expect(a.hunkIndexes).toEqual([0]);
-    expect(b.hunkIndexes).toEqual([0]);
+    expect(a.verifierUsers[0]).toContain("  title: A\n  lines: 2-2 (new file)\n");
+    expect(a.verifierUsers[1]).toContain("  title: B\n  lines: 11-11 (new file)\n");
+    expect(a.hunkIndexes).toEqual([0, 1]);
+    expect(b.hunkIndexes).toEqual([0, 1]);
+  });
+});
+
+describe("runReview: a finding's range is cut to the hunk it was raised on (sweep D2, I2)", () => {
+  // git diff -U0: two one-line hunks two lines apart, at new lines 10 and 12.
+  const u0 = (line12: string) => parseDiff(["diff --git a/w.ts b/w.ts", "index 1111111..2222222 100644", "--- a/w.ts", "+++ b/w.ts", "@@ -10 +10 @@", "-old10", "+new10", "@@ -12 +12 @@", "-old12", `+${line12}`].join("\n"));
+  type Cite = { lineStart: number; lineEnd: number; severity: string; title: string };
+
+  /** Plans concerns[h] on hunk h; each hunk's reviewer returns cites[h]; the verifier refutes the titles in `refute`. */
+  function provider(concerns: [string, string], cites: [Cite, Cite], refute: string[], verifierUsers: string[]): LLMProvider {
+    return {
+      async complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>> {
+        let parsed: unknown;
+        if (req.role === "planner") {
+          parsed = { items: [0, 1].map((hunkIndex) => ({ file: "w.ts", hunkIndex, concerns: [concerns[hunkIndex]], reason: "x" })) };
+        } else if (req.role === "reviewer") {
+          const cite = cites[req.user.includes("Hunk: @@ -10 +10 @@") ? 0 : 1];
+          parsed = { findings: [{ ...cite, rationale: "r", suggestedFix: null, confidence: 0.9 }] };
+        } else {
+          verifierUsers.push(req.user);
+          parsed = { outcome: refute.some((t) => req.user.includes(`  title: ${t}\n`)) ? "refuted" : "upheld", confidence: 0.9, reasoning: "r" };
+        }
+        return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+  }
+
+  test("a finding citing two lines past its hunk no longer hides the next hunk's finding from the verifier", async () => {
+    const verifierUsers: string[] = [];
+    const cites: [Cite, Cite] = [{ lineStart: 10, lineEnd: 12, severity: "high", title: "A" }, { lineStart: 12, lineEnd: 12, severity: "high", title: "B eval of user input" }];
+    const { report } = await runReview(u0("eval(userInput)"), { ...deps(), provider: provider(["security", "security"], cites, ["A"], verifierUsers) });
+    expect(verifierUsers).toHaveLength(2);
+    expect(verifierUsers.filter((u) => u.includes("  title: B eval of user input\n") && u.includes("+ eval(userInput)"))).toHaveLength(1);
+    expect(report.findings.map((f) => [f.title, f.severity, f.lineStart, f.lineEnd])).toEqual([["B eval of user input", "high", 12, 12]]);
+    expect(report.droppedFindings.map((f) => [f.title, f.lineStart, f.lineEnd, f.droppedBy])).toEqual([["A", 10, 10, "refuted"]]);
+  });
+
+  test("a finding citing lines past its hunk no longer votes for a finding of the next hunk", async () => {
+    const verifierUsers: string[] = [];
+    const cites: [Cite, Cite] = [{ lineStart: 10, lineEnd: 12, severity: "medium", title: "C" }, { lineStart: 12, lineEnd: 12, severity: "medium", title: "S" }];
+    const { report } = await runReview(u0("new12"), { ...deps(), provider: provider(["correctness", "security"], cites, [], verifierUsers) });
+    expect(report.findings).toEqual([]);
+    expect(report.droppedFindings.map((f) => [f.title, f.lineStart, f.lineEnd, f.reviewerVotes])).toEqual([["C", 10, 10, 1], ["S", 12, 12, 1]]);
   });
 });
 

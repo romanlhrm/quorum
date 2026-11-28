@@ -52,8 +52,12 @@ export async function review(
     reviewerConfidence: f.confidence,
     hunkIndex: task.hunkIndex,
   }));
+  // A kept range is cut to the hunk's first and last new line, so it can neither merge with nor vote for another hunk's finding.
+  const newLines = hunk.lines.flatMap((l) => (l.newLineNo === null ? [] : [l.newLineNo]));
+  const first = newLines.reduce((a, b) => Math.min(a, b), Infinity);
+  const last = newLines.reduce((a, b) => Math.max(a, b), -Infinity);
   return {
-    findings: all.filter(inHunk),
+    findings: all.filter(inHunk).map((f) => ({ ...f, lineStart: Math.max(f.lineStart, first), lineEnd: Math.min(f.lineEnd, last) })),
     rejected: all.filter((f) => !inHunk(f)).map((f) => ({ lineStart: f.lineStart, lineEnd: f.lineEnd, title: f.title })),
   };
 }
