@@ -7,7 +7,8 @@ import { FatalProviderError } from "../../domain/ports/llm-provider.ts";
  * The recorded side of one LLM call. `request` is stored for human auditing
  * (open a fixture, read the exact prompt); the hash filename is the lookup key.
  * `request` holds exactly the six hashed fields, and the replay reader checks
- * that it hashes to the file name, so the stored prompt is the one answered.
+ * that it hashes to the file name. After a schema retry it is still the first
+ * prompt sent, while the stored answer is the last one, given to the retry prompt.
  * `model`, `stopReason` and `recordedAt` make the eval's provenance claim
  * honest ("recorded from <model> on <date>") — they live in the VALUE, never
  * the key (a timestamp in the key would break determinism).

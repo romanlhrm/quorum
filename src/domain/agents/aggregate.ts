@@ -101,7 +101,7 @@ export function failureReason(failedNodes: readonly FailedNode[], coverage: Cove
  * (dropped retained for transparency), and derives the run status: failed when
  * the planner failed or tasks (or refused plan items or diff gaps) existed and no reviewer
  * returned, partial if any node failed, success otherwise. A planner that
- * selected nothing is success. Never calls a model.
+ * selected nothing is success only when no coverage gap exists. Never calls a model.
  */
 export function aggregate(input: AggregateInput): ReviewReport {
   const voters = input.items.filter((i) => countsAsVote(i.verdict)).map((i) => i.finding);
