@@ -21,6 +21,45 @@ describe("one home for location and identity", () => {
   });
 });
 
+describe("one enumeration of reviewable hunks", () => {
+  const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")].filter((f) => !/[\\/](parse-diff|hunk-lookup)\.ts$/.test(f));
+  // A read of a section's hunks or binary flag: property access, element access or destructuring.
+  const reads = /\.(hunks|binary)\b|\[\s*["'`](hunks|binary)["'`]\s*\]|\{[^{}]*\b(hunks|binary)\b[^{}]*\}\s*(=(?!=|>)|of\b|\)\s*=>)/;
+  // Allowed: the orchestrator's count of parsed hunks, and reads of that count from the diff summary.
+  const allowed = (file: string, text: string): string => {
+    const t = text.split("diffSummary.hunks").join("");
+    return /[\\/]orchestrator\.ts$/.test(file) ? t.split("(n, f) => n + f.hunks.length").join("") : t;
+  };
+
+  test("the pattern catches a second definition and lets the one count through", () => {
+    const second = [
+      "if (file.binary) continue;",
+      "file.hunks.forEach((h, i) => {",
+      "f.hunks.length > 0",
+      "f.hunks[i]",
+      "for (const h of f.hunks) {",
+      "f.hunks.flatMap((h) => h.lines)",
+      "f.hunks.reduce((n) => n, 0)",
+      "const { hunks } = f;",
+      "const { binary, hunks } = file;",
+      "for (const { hunks } of diff.files) {",
+      "diff.files.map(({ hunks }) => hunks)",
+      'f["hunks"]',
+    ];
+    for (const s of second) expect({ s, caught: reads.test(s) }).toEqual({ s, caught: true });
+    expect(reads.test(allowed("src/domain/orchestrator.ts", "hunks: diff.files.reduce((n, f) => n + f.hunks.length, 0),"))).toBe(false);
+    expect(reads.test(allowed("src/render/report-markdown.ts", "**Hunks:** ${report.diffSummary.hunks} ·"))).toBe(false);
+    expect(reads.test(allowed("src/render/report-markdown.ts", "hunks: diff.files.reduce((n, f) => n + f.hunks.length, 0),"))).toBe(true);
+  });
+
+  test("only hunk-lookup.ts reads a section's binary flag or walks its hunks", () => {
+    expect(srcFiles.length).toBeGreaterThan(20);
+    for (const file of srcFiles) {
+      expect({ file, reads: reads.test(allowed(file, readFileSync(file, "utf8"))) }).toEqual({ file, reads: false });
+    }
+  });
+});
+
 describe("hexagonal boundary — the domain depends only inward", () => {
   test("there are domain files to check", () => {
     expect(domainFiles.length).toBeGreaterThan(5);
