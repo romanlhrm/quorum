@@ -320,6 +320,9 @@ const MUTS: M[] = [
   { id: "eval-table-case-name-cell-raw", file: "src/render/eval-table.ts", find: '.replace(/[\\\\|]/g, "\\\\$&")', replace: "" },
   // Round B13, O-1: the baseline file holds no raw control of the report's class.
   { id: "eval-baseline-controls-raw", file: "src/cli/eval.ts", find: "writeFileSync(path, `${baselineJson(result)}", replace: "writeFileSync(path, `${JSON.stringify(result, null, 2)}" },
+  // Round B13, N-1: the verifier row and the sweep rows list kept findings first, then dropped ones, not one severity-sorted list.
+  { id: "eval-verifier-row-sorted", file: "src/eval/run-eval.ts", find: "const verifierKept = combined.filter((vf) => survivesVerifier(vf.droppedBy));", replace: 'const SEV = ["critical", "high", "medium", "low", "info"]; const verifierKept = combined.filter((vf) => survivesVerifier(vf.droppedBy)).sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));' },
+  { id: "eval-sweep-row-sorted", file: "src/eval/run-eval.ts", find: "  return combined.filter((vf) => decideKeep(vf.verdict, vf, vf.reviewerVotes, cfg).keep);", replace: '  const SEV = ["critical", "high", "medium", "low", "info"]; return combined.filter((vf) => decideKeep(vf.verdict, vf, vf.reviewerVotes, cfg).keep).sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));' },
 ];
 
 const root = join(import.meta.dir, "..");
