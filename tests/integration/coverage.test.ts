@@ -152,3 +152,115 @@ describe("coverage: unique tasks (I8)", () => {
     }
   });
 });
+
+const diffGaps = (r: { failedNodes: Array<{ nodeId: string; type: string; reason: string }> }): string[] =>
+  r.failedNodes.filter((n) => n.type === "diff" && n.nodeId !== "diff").map((n) => n.reason);
+const NO_HUNK = "no reviewable hunk in the diff; the planner was not called";
+
+describe("coverage: whole or gap, and gaps reach the report (I4, I6)", () => {
+  test("every parsed hunk is shown or listed (shown + gaps = parsed)", async () => {
+    const inputs: Record<string, string> = {
+      typechange: fixture("typechange.diff"),
+      logp: fixture("logp.diff"),
+      "binary and text on one path": binarySameAsText,
+      "binary then text": binaryThenText,
+      "no path then text": noPathThenText,
+      "mode change then edit": modeOnly + simple,
+      rename: renameWithHunk,
+      deletion: L("diff --git a/gone.ts b/gone.ts", "deleted file mode 100644", "--- a/gone.ts", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-const a = 1;", "-const b = 2;"),
+      blank: fixture("blank.diff"),
+      "-U0": L("diff --git a/z.ts b/z.ts", "--- a/z.ts", "+++ b/z.ts", "@@ -3 +3 @@", "-old", "+new", "@@ -10,0 +11,2 @@", "+x", "+y"),
+      "no newline": L("diff --git a/n.ts b/n.ts", "--- a/n.ts", "+++ b/n.ts", "@@ -1 +1 @@", "-a", "\\ No newline at end of file", "+b", "\\ No newline at end of file"),
+    };
+    for (const [name, raw] of Object.entries(inputs)) {
+      const parsed = parseDiff(raw).files.reduce((n, f) => n + f.hunks.length, 0);
+      const { shown, report } = await run(raw);
+      expect({ name, shownPlusGaps: shown.length + diffGaps(report).length }).toEqual({ name, shownPlusGaps: parsed });
+    }
+  });
+
+  test("a diff gap makes a run partial when something else was reviewed", async () => {
+    const tc = await run(fixture("typechange.diff"));
+    expect(tc.report.runStatus).toBe("partial");
+    expect(tc.report.coverage).toEqual({ plannedTasks: 2, reviewedTasks: 2 });
+    expect(diffGaps(tc.report)).toEqual(["repeats path auth.ts of an earlier section (section 3, hunk 0): not reviewed"]);
+    expect(tc.md).toContain("## Coverage gaps (1)");
+    const gapLines = tc.md.split("\n").filter((l) => l.startsWith("- diff on auth.ts ") && l.endsWith(" repeats path auth.ts of an earlier section (section 3, hunk 0): not reviewed"));
+    expect(gapLines).toHaveLength(1);
+    const lp = await run(fixture("logp.diff"));
+    expect(lp.report.runStatus).toBe("partial");
+    expect(diffGaps(lp.report)).toEqual([
+      "repeats path app.ts of an earlier section (section 3, hunk 0): not reviewed",
+      "repeats path auth.ts of an earlier section (section 4, hunk 0): not reviewed",
+      "repeats path auth.ts of an earlier section (section 5, hunk 0): not reviewed",
+    ]);
+    const np = await run(noPathThenText);
+    expect(np.report.runStatus).toBe("partial");
+    expect(diffGaps(np.report)).toEqual(["no path (both sides /dev/null) (section 1, hunk 0): not reviewed"]);
+  });
+});
+
+describe("coverage: nothing reviewed is failed (I7)", () => {
+  test("a hunkless diff through runReview is failed, makes no planner call and does not say the planner selected nothing", async () => {
+    const { report, trace, seen, md } = await run(L("diff --git a/a.ts b/b.ts", "similarity index 100%", "rename from a.ts", "rename to b.ts"));
+    expect(report.runStatus).toBe("failed");
+    expect(report.coverage).toEqual({ plannedTasks: 0, reviewedTasks: 0 });
+    expect(seen).toEqual({ planner: [], reviewer: [], verifier: [] });
+    expect(trace.some((r) => r.type === "planner")).toBe(false);
+    expect(report.failedNodes).toEqual([{ nodeId: "diff", type: "diff", concern: null, file: null, reason: NO_HUNK }]);
+    expect(md).toContain("Reason: no hunk could be reviewed (see Coverage gaps)");
+    expect(md).not.toContain("selected nothing");
+  });
+
+  test("a diff whose only hunk is refused is failed, makes no planner call and lists that hunk", async () => {
+    const onlyBinary = L("diff --git a/x.bin b/x.bin", "Binary files a/x.bin and b/x.bin differ", "@@ -1 +1 @@", "-old", "+BINARY-HUNK");
+    const { report, trace, seen, md } = await run(onlyBinary);
+    expect(report.runStatus).toBe("failed");
+    expect(seen.planner).toEqual([]);
+    expect(trace.some((r) => r.type === "planner")).toBe(false);
+    expect(report.failedNodes.map((n) => n.reason)).toEqual(["binary section (section 1, hunk 0): not reviewed", NO_HUNK]);
+    expect(md).toContain("Reason: no hunk could be reviewed (see Coverage gaps)");
+  });
+
+  test("the planner declining every shown hunk while a diff gap exists is failed, and the reason points at the gaps", async () => {
+    const { report, seen, md } = await run(binaryThenText, { select: () => false });
+    expect(seen.planner).toHaveLength(1);
+    expect(report.runStatus).toBe("failed");
+    expect(diffGaps(report)).toEqual(["binary section (section 1, hunk 0): not reviewed"]);
+    expect(md).toContain("Reason: no hunk could be reviewed (see Coverage gaps)");
+    expect(md).not.toContain("selected nothing");
+  });
+});
+
+describe("coverage: final at return (I9)", () => {
+  test("the report runReview resolves with does not change afterwards", async () => {
+    const { report } = await run(simple, {
+      concerns: ["security", "security"],
+      delay: (role, n) => (role === "reviewer" ? (n === 0 ? 40 : 1) : 0),
+      fail: (role, n) => (role === "reviewer" && n === 0 ? new Error("slow reviewer failed") : null),
+    });
+    const atReturn = JSON.stringify(report);
+    expect(report.runStatus).toBe("failed");
+    expect(report.coverage).toEqual({ plannedTasks: 1, reviewedTasks: 0 });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(JSON.stringify(report)).toBe(atReturn);
+  });
+});
+
+describe("coverage: the deferred half of I5", () => {
+  test("deferred to the recording plan: a hunk cut short of or running past its header counts is still reviewed as parsed", async () => {
+    const t = (path: string, ...body: string[]) => L(`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, ...body);
+    const inputs: Record<string, string> = {
+      "truncated mid-hunk": t("t.ts", "@@ -1,50 +1,50 @@", " a", "-b", "+B"),
+      "body past header counts": t("o.ts", "@@ -1,2 +1,2 @@", " a", "-b", "+B", "+extra()"),
+      "cut before the final -/+ pair": t("c.ts", "@@ -1,3 +1,3 @@", " a", " b"),
+      "a tab-indented line mid-body": t("t.ts", "@@ -1,3 +1,3 @@", " a", "\tb", "-c", "+eval(c)"),
+      "format-patch trailer after the last hunk": simple + L("-- ", "2.43.0"),
+    };
+    for (const [name, raw] of Object.entries(inputs)) {
+      expect({ name, matchesHeader: parseDiff(raw).files[0]!.hunks[0]!.matchesHeader }).toEqual({ name, matchesHeader: false });
+      const { shown, seen, report } = await run(raw);
+      expect({ name, shown: shown.length, reviewers: seen.reviewer.length, gaps: diffGaps(report), status: report.runStatus }).toEqual({ name, shown: 1, reviewers: 1, gaps: [], status: "success" });
+    }
+  });
+});

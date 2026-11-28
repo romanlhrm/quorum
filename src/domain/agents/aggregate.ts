@@ -75,7 +75,7 @@ function bySeverityThenLocation(a: VerifiedFinding, b: VerifiedFinding): number 
  * Pure: turn verified findings into the final report. Computes each finding's
  * cross-concern vote count, applies the keep decision, splits kept vs dropped
  * (dropped retained for transparency), and derives the run status: failed when
- * the planner failed or tasks (or refused plan items) existed and no reviewer
+ * the planner failed or tasks (or refused plan items or diff gaps) existed and no reviewer
  * returned, partial if any node failed, success otherwise. A planner that
  * selected nothing is success. Never calls a model.
  */
@@ -95,7 +95,7 @@ export function aggregate(input: AggregateInput): ReviewReport {
   dropped.sort(bySeverityThenLocation);
 
   const plannerFailed = input.failedNodes.some((n) => n.type === "planner");
-  const refusedItems = input.failedNodes.filter((n) => n.type === "plan-item").length;
+  const refusedItems = input.failedNodes.filter((n) => n.type === "plan-item" || n.type === "diff").length;
   const nothingReviewed = plannerFailed || (input.coverage.plannedTasks + refusedItems > 0 && input.coverage.reviewedTasks === 0);
   const runStatus: RunStatus = nothingReviewed ? "failed" : input.failedNodes.length > 0 ? "partial" : "success";
 

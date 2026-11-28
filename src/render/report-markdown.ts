@@ -61,7 +61,8 @@ function failureReason(report: ReviewReport): string {
     const failed = report.failedNodes.filter((n) => n.type === "reviewer").length;
     return `no reviewer succeeded (${failed} of ${plannedTasks} failed)`;
   }
-  return "every plan item was refused";
+  if (report.failedNodes.some((n) => n.type === "plan-item")) return "every plan item was refused";
+  return "no hunk could be reviewed (see Coverage gaps)";
 }
 
 /** Render a review report as human-facing Markdown. Pure. */

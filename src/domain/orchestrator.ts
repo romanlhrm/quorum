@@ -8,7 +8,7 @@ import type { DagNode } from "./dag/dag.ts";
 import type { NodeStatus } from "./dag/node.ts";
 import { runScheduler } from "./dag/scheduler.ts";
 import type { Diff } from "./diff/diff.types.ts";
-import { hunkByIndex } from "./diff/hunk-lookup.ts";
+import { hunkByIndex, reviewableHunks } from "./diff/hunk-lookup.ts";
 import type { Clock } from "./ports/clock.ts";
 import { FatalProviderError, type LLMProvider } from "./ports/llm-provider.ts";
 import type { Concern } from "./schemas/common.ts";
@@ -96,6 +96,16 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
     tiering[role] = meta.model;
   };
 
+  // 0. WHAT CAN BE REVIEWED: every parsed hunk is either shown to the planner or listed here.
+  const reviewable = reviewableHunks(diff);
+  for (const g of reviewable.gaps) {
+    failedNodes.push({ nodeId: `diff:${g.section}#${g.hunkIndex}`, type: "diff", concern: null, file: g.file, reason: g.reason });
+  }
+  if (reviewable.shown.length === 0) {
+    failedNodes.push({ nodeId: "diff", type: "diff", concern: null, file: null, reason: "no reviewable hunk in the diff; the planner was not called" });
+    return finish([], failedNodes, { runId, diffSummary, coverage: { plannedTasks: 0, reviewedTasks: 0 }, usage, tiering, cfg, runStart, clock, trace, record });
+  }
+
   // 1. PLAN -----------------------------------------------------------------
   const planObs = observe(provider);
   const planStart = clock.now();
@@ -155,12 +165,8 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
     const hunk = hunkByIndex(diff, node.task.file, node.task.hunkIndex);
     const obs = observe(provider);
     const start = clock.now();
-    if (!hunk) {
-      failedNodes.push({ nodeId: node.id, type: "reviewer", concern: node.task.concern, file: node.task.file, reason: "hunk not found" });
-      record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: undefined, status: "failed", error: "hunk not found", inputSummary: node.task.concern, outputSummary: "no hunk", start, end: clock.now() }));
-      return "failed";
-    }
     try {
+      if (!hunk) throw new Error("hunk not found"); // unreachable from plan(): every task names an enumerated hunk
       const { findings, rejected } = await review(node.task, hunk, obs.provider);
       findingsByNode.set(node.id, findings);
       for (const r of rejected) {
