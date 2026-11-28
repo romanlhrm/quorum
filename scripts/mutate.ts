@@ -292,6 +292,7 @@ const MUTS: M[] = [
   { id: "parse-hunk-like-no-pipe", file: "src/domain/diff/parse-diff.ts", find: "const HUNK_LIKE = /^(?:[\\s>|]|", replace: "const HUNK_LIKE = /^(?:[\\s>]|" },
   { id: "binary-gap-no-file", file: "src/domain/diff/hunk-lookup.ts", find: "hunkIndex: 0, file: f.newPath ?? f.oldPath, reason: `binary file", replace: "hunkIndex: 0, file: null, reason: `binary file" },
   { id: "binary-gap-index-1", file: "src/domain/diff/hunk-lookup.ts", find: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 0,", replace: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 1," },
+  { id: "eval-table-case-name-raw", file: "src/render/eval-table.ts", find: "out.push(`| ${oneLine(c.name)} |", replace: "out.push(`| ${c.name} |" },
 ];
 
 const root = join(import.meta.dir, "..");

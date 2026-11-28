@@ -1,5 +1,6 @@
 import type { EvalResult } from "../eval/run-eval.ts";
 import type { AggregateScore } from "../eval/scorer.ts";
+import { oneLine } from "./report-markdown.ts";
 
 /** A rate as the whole percent the table prints; the impact labels compare these same values. */
 function whole(n: number): number {
@@ -49,7 +50,7 @@ export function renderEvalTable(r: EvalResult): string {
   out.push("| case | kept / found | run |");
   out.push("|---|---|---|");
   for (const c of r.perCase) {
-    out.push(`| ${c.name} | ${c.kept} / ${c.total} | ${c.runStatus} |`);
+    out.push(`| ${oneLine(c.name)} | ${c.kept} / ${c.total} | ${c.runStatus} |`);
   }
   return `${out.join("\n")}\n`;
 }

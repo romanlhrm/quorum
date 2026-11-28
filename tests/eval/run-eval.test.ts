@@ -188,6 +188,22 @@ describe("runEval", () => {
     expect(table).toContain("verifier: precision 50% → 40% (loss), recall 50% → 40% (cost)");
     expect(table).toContain("then keep rule: precision 40% → 60% (gain), recall 40% → 60% (gain)");
   });
+
+  test("a case name prints through oneLine: text-direction, line-separator and C1 characters never reach the table (C9-O-2)", () => {
+    const score = { defects: 1, findings: 1, tp: 1, fp: 0, missed: 0, dup: 0, recall: 1, precision: 1, falsePositiveRate: 0 };
+    const bad = [0x202e, 0x2028, 0x85]; // U+202E, U+2028 and a C1 control, built by code so the source holds no raw one
+    const [rlo, ls, c1] = bad.map((c) => String.fromCharCode(c));
+    const table = renderEvalTable({
+      verdicts: { upheld: 1, refuted: 0, unverified: 0 },
+      withoutVerifier: score,
+      verifierOnly: score,
+      withVerifier: score,
+      sensitivity: [],
+      perCase: [{ name: `a${rlo}b${ls}c${c1}d`, kept: 1, total: 1, runStatus: "success" }],
+    });
+    expect(table).toContain("| a b c d | 1 / 1 | success |");
+    for (const c of bad) expect(table.includes(String.fromCharCode(c)), `U+${c.toString(16)} is gone`).toBe(false);
+  });
 });
 
 describe("defect matching is greedy, in the order the findings are listed (D2-I1, README Limitations)", () => {
