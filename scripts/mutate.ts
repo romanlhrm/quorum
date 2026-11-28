@@ -141,7 +141,7 @@ const MUTS: M[] = [
   // The recorder writes a finite latency, errorLabel never throws, and the exit-4 line carries no control character.
   { id: "recorder-nonfinite-latency", file: "src/adapters/llm/recording-provider.ts", find: "Number.isFinite(result.latencyMs) ? Math.max(0, result.latencyMs) : 0", replace: "Math.max(0, result.latencyMs)" },
   { id: "error-label-control-shown", file: "src/cli/internal-error.ts", find: '    if (oneLine(label) !== label) return "unknown";\n', replace: "" },
-  { id: "error-label-may-throw", file: "src/cli/internal-error.ts", find: 'return "unknown"; // a name or code getter threw', replace: 'throw new Error("label escaped");' },
+  { id: "error-label-may-throw", file: "src/cli/internal-error.ts", find: 'return "unknown"; // a name or code getter, or the prototype read of the instanceof test, threw', replace: 'throw new Error("label escaped");' },
   { id: "internal-error-message-control-kept", file: "src/cli/internal-error.ts", find: ": oneLine(first);", replace: ": first;" },
   { id: "eval-baseline-path-control-kept", file: "src/cli/eval.ts", find: "${oneLine(path)}", replace: "${path}" },
   { id: "eval-baseline-write-error-not-usage", file: "src/cli/eval.ts", find: "      process.stderr.write(`cannot write the baseline to ${oneLine(path)} (${errorLabel(e)})\\n`);\n      return 2;", replace: "      throw e;" },

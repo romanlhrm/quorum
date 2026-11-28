@@ -396,6 +396,20 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     }
   });
 
+  test("errorLabel never throws on a revoked Proxy or a Proxy whose getPrototypeOf trap throws: both give unknown (C5-M2)", () => {
+    const revocable = Proxy.revocable(new Error("x"), {});
+    revocable.revoke();
+    const trapProto = new Proxy(new Error("x"), {
+      getPrototypeOf(): object | null {
+        throw new Error("trap");
+      },
+    });
+    for (const [label, e] of [["revoked", revocable.proxy], ["getPrototypeOf trap", trapProto]] as const) {
+      expect(() => errorLabel(e), label).not.toThrow();
+      expect(errorLabel(e), label).toBe("unknown");
+    }
+  });
+
   test("the exit-4 line carries no control character, from the message or the name (C3-N8)", async () => {
     const e = new Error("bad\u001b[2Jthing\rback");
     e.name = "Error\u001b[31m";

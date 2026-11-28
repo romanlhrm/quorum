@@ -17,8 +17,8 @@ const DROP_SECTIONS: ReadonlyArray<readonly [DropReason, string]> = [
   ["keep-rule", "Upheld, below the keep rule"],
 ];
 
-/** Control characters (C0, DEL, C1) and the Unicode line and paragraph separators. */
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u{2028}\u{2029}]+/gu;
+/** Control characters (C0, DEL, C1), the Unicode line and paragraph separators, and the bidirectional controls. */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u{2028}\u{2029}\u{061c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]+/gu;
 
 /** Untrusted text kept on one line: each run of control characters becomes one space, so no line break and no terminal escape is printed. */
 export function oneLine(text: string): string {

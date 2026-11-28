@@ -5,7 +5,8 @@ import type { FailedNode } from "../../src/domain/schemas/report.ts";
 import { PlannerOutput } from "../../src/domain/schemas/review-plan.ts";
 import type { TraceRecord } from "../../src/domain/schemas/trace.ts";
 import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
-import { renderReportMarkdown } from "../../src/render/report-markdown.ts";
+import { errorLabel, internalError } from "../../src/cli/internal-error.ts";
+import { oneLine, renderReportMarkdown } from "../../src/render/report-markdown.ts";
 import { renderTraceSummary } from "../../src/render/trace-summary.ts";
 
 // Class T (A2-I3, A1-M9, T4-M5): no string from a model answer or from the diff can open a block, a heading,
@@ -231,6 +232,54 @@ describe("no Unicode line or paragraph separator is printed (Class T)", () => {
       { runId: "r", nodeId: `t:${payload}#0:security`, type: "reviewer", parentNodeIds: ["planner"], concern: "security", target: { file: payload, hunkIndex: 0 }, model: "m", inputSummary: "i", outputSummary: "o", tokens: { input: 1, output: 1 }, latencyMs: 1, attempts: 1, status: "failed", error: payload, startedAt: 0, endedAt: 1, providerMode: "replay" },
     ];
     expect(SEPARATOR.test(renderTraceSummary(trace))).toBe(false);
+  });
+});
+
+describe("no bidirectional control is printed (C5 O7)", () => {
+  // U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069 can reorder what a terminal or a viewer shows.
+  const BIDI = /[؜‎‏‪-‮⁦-⁩]/;
+  const payload = "a‮b";
+
+  test("each bidirectional control becomes a space, and its neighbours print as written", () => {
+    for (const cp of [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+      expect({ cp: cp.toString(16), out: oneLine(`a${String.fromCodePoint(cp)}b`) }).toEqual({ cp: cp.toString(16), out: "a b" });
+    }
+    for (const cp of [0x061b, 0x061d, 0x200b, 0x200c, 0x200d, 0x2010, 0x202f, 0x2060, 0x206a]) {
+      const s = `a${String.fromCodePoint(cp)}b`;
+      expect({ cp: cp.toString(16), same: oneLine(s) === s }).toEqual({ cp: cp.toString(16), same: true });
+    }
+  });
+
+  for (const field of ["title", "rationale", "file", "gap-reason"] as const) {
+    test(`not from the ${field}`, () => {
+      const out = reportWith(field, payload);
+      expect(BIDI.test(out)).toBe(false);
+      expect(out).toContain("a b");
+    });
+  }
+
+  test("not from a planner error (the failure reason) or the trace summary", () => {
+    expect(BIDI.test(failedWith(payload))).toBe(false);
+    expect(failedWith(payload)).toContain("Reason: a b");
+    const trace: TraceRecord[] = [
+      { runId: "r", nodeId: "t:a.ts#0:security", type: "reviewer", parentNodeIds: ["planner"], concern: "security", target: { file: payload, hunkIndex: 0 }, model: "m", inputSummary: "i", outputSummary: "o", tokens: { input: 1, output: 1 }, latencyMs: 1, attempts: 1, status: "failed", error: payload, startedAt: 0, endedAt: 1, providerMode: "replay" },
+    ];
+    expect(BIDI.test(renderTraceSummary(trace))).toBe(false);
+  });
+
+  test("not from an error message or an error name on the exit-4 line", () => {
+    const e = new Error(`bad${payload}`);
+    e.name = `Err${payload}`;
+    let err = "";
+    const realErr = process.stderr.write;
+    process.stderr.write = ((s: string | Uint8Array) => ((err += String(s)), true)) as typeof process.stderr.write;
+    try {
+      expect(internalError(e)).toBe(4);
+    } finally {
+      process.stderr.write = realErr;
+    }
+    expect(err).toBe("internal error (unknown): bada b\n");
+    expect(errorLabel(e)).toBe("unknown");
   });
 });
 

@@ -7,13 +7,13 @@ import { oneLine } from "../render/report-markdown.ts";
  * holding a control character, and one whose name or code cannot be read: it never throws.
  */
 export function errorLabel(e: unknown): string {
-  if (!(e instanceof Error)) return typeof e;
   try {
+    if (!(e instanceof Error)) return typeof e;
     const label = "code" in e && typeof e.code === "string" && /^[A-Z][A-Z0-9_]*$/.test(e.code) ? e.code : String(e.name);
     if (oneLine(label) !== label) return "unknown";
     return /[\\/\r\n]/.test(label) ? "unknown" : label;
   } catch {
-    return "unknown"; // a name or code getter threw
+    return "unknown"; // a name or code getter, or the prototype read of the instanceof test, threw
   }
 }
 
