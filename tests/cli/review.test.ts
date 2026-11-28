@@ -322,6 +322,16 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     expect(await reviewMain(["examples/demo.diff"], {}, deps)).toBe(4);
     expect(err).toBe("internal error (TypeError): no provider today\n");
   });
+
+  test("review main(): a multi-line message prints only its first line", async () => {
+    const deps = {
+      get provider(): LLMProvider {
+        throw new Error("first line\nsecond line\r\nthird line");
+      },
+    };
+    expect(await reviewMain(["examples/demo.diff"], {}, deps)).toBe(4);
+    expect(err).toBe("internal error (Error): first line\n");
+  });
 });
 
 describe("CLI: the report is written before the trace file, and a trace that cannot be written is a warning", () => {

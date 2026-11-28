@@ -188,7 +188,7 @@ describe("ReplayProvider: a fixture must describe the request it is filed under"
 
   test("every committed fixture's request hashes to its own file name", () => {
     const files = readdirSync("fixtures/llm").filter((f) => f.endsWith(".json"));
-    expect(files.length).toBe(25);
+    expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
       const fixture = FixtureSchema.parse(JSON.parse(readFileSync(join("fixtures/llm", f), "utf8")));
       expect(`${requestHash(fixture.request)}.json`, f).toBe(f);

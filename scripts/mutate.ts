@@ -75,6 +75,7 @@ const MUTS: M[] = [
   { id: "eval-internal-error-uncaught", file: "src/cli/eval.ts", find: "    return internalError(e);", replace: "    throw e;" },
   { id: "internal-error-exit-not-4", file: "src/cli/internal-error.ts", find: "  return 4;", replace: "  return 1;" },
   { id: "internal-error-prints-path", file: "src/cli/internal-error.ts", find: "/[\\\\/]/.test(first) ?", replace: "false ?" },
+  { id: "internal-error-multiline", file: "src/cli/internal-error.ts", find: '(String(e.message).split(/\\r?\\n/, 1)[0] ?? "")', replace: "String(e.message)" },
   // The eval exits 1 and writes no baseline when any case is not success.
   { id: "eval-baseline-on-unclean", file: "src/cli/eval.ts", find: "if (writeBaseline && unclean.length === 0) {", replace: "if (writeBaseline) {" },
   { id: "eval-exit-0-on-unclean", file: "src/cli/eval.ts", find: "    return 1;\n  }\n  return 0;", replace: "    return 0;\n  }\n  return 0;" },
