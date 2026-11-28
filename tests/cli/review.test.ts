@@ -408,6 +408,13 @@ describe("CLI: an unexpected throw is exit 4 and one stderr line, with no stack 
     expect(err).toBe("internal error (unknown): bad [2Jthing back\n");
     expect(errorLabel(e)).toBe("unknown");
   });
+
+  test("eval main(): the baseline-write warning carries no control character from the path (C3-N8)", async () => {
+    const path = join(dir, "no\u001b[31mfolder", "baseline.json");
+    expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path })).toBe(2);
+    expect(err).toStartWith("cannot write the baseline to ");
+    expect(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(err)).toBe(false);
+  });
 });
 
 describe("eval: an unknown argument is a usage error (T10-M3)", () => {

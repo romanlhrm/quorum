@@ -9,6 +9,7 @@ import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provid
 import { TruthManifest } from "../domain/schemas/eval.ts";
 import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
+import { oneLine } from "../render/report-markdown.ts";
 import { errorLabel, internalError } from "./internal-error.ts";
 
 const DATASET_DIR = "eval/dataset";
@@ -88,7 +89,7 @@ async function run(
     try {
       writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
     } catch (e) {
-      process.stderr.write(`cannot write the baseline to ${path} (${errorLabel(e)})\n`);
+      process.stderr.write(`cannot write the baseline to ${oneLine(path)} (${errorLabel(e)})\n`);
       return 2;
     }
     process.stderr.write(`baseline written to ${path}\n`);
