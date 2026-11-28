@@ -109,6 +109,18 @@ const MUTS: M[] = [
   { id: "parse-trailing-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "  const outside = pending.filter((n) => HUNK_LIKE.test(lines[n - 1]!));", replace: "  const outside: number[] = [];" },
   { id: "enum-reviews-unread-section", file: "src/domain/diff/hunk-lookup.ts", find: "  if (f.unplaced.length > 0) return `${f.unplaced.length} line(s) the parser could not read, first at input line ${f.unplaced[0]}`;\n", replace: "" },
   { id: "enum-outside-not-listed", file: "src/domain/diff/hunk-lookup.ts", find: "  if (out.length > 0) gaps.push(", replace: "  if (out.length < 0) gaps.push(" },
+  // Round B8: a lone-CR section, a file that is not UTF-8 text, a binary section with no hunk, a range cut to its hunk.
+  { id: "parse-lone-cr-unrecorded", file: "src/domain/diff/parse-diff.ts", find: '    if (lines[i]!.includes("\\r")) loneCr.push(i + 1);\n', replace: "" },
+  { id: "enum-lone-cr-not-listed", file: "src/domain/diff/hunk-lookup.ts", find: "  if (cr.length > 0) gaps.push(", replace: "  if (cr.length < 0) gaps.push(" },
+  { id: "enum-lone-cr-same-node-id", file: "src/domain/diff/hunk-lookup.ts", find: "hunkIndex: gaps.length, file: null", replace: "hunkIndex: 0, file: null" },
+  { id: "cli-not-utf8-generic-line", file: "src/cli/review.ts", find: 'if (raw.includes("\\u0000") || raw.startsWith("\\u{FFFD}\\u{FFFD}")) {', replace: "if (false) {" },
+  { id: "cli-not-utf8-ignores-nul", file: "src/cli/review.ts", find: 'raw.includes("\\u0000") || ', replace: "" },
+  { id: "cli-not-utf8-ignores-bom", file: "src/cli/review.ts", find: ' || raw.startsWith("\\u{FFFD}\\u{FFFD}")', replace: "" },
+  { id: "enum-binary-no-hunk-unlisted", file: "src/domain/diff/hunk-lookup.ts", find: "      if (f.binary) gaps.push({ section: s + 1, hunkIndex: 0,", replace: "      if (false) gaps.push({ section: s + 1, hunkIndex: 0," },
+  { id: "parse-git-binary-patch-not-binary", file: "src/domain/diff/parse-diff.ts", find: ' || line === "GIT binary patch") binary = true;', replace: ") binary = true;" },
+  { id: "reviewer-range-not-cut", file: "src/domain/agents/reviewer.ts", find: ".map((f) => ({ ...f, lineStart: Math.max(f.lineStart, first), lineEnd: Math.min(f.lineEnd, last) }))", replace: "" },
+  { id: "reviewer-range-start-not-cut", file: "src/domain/agents/reviewer.ts", find: "lineStart: Math.max(f.lineStart, first),", replace: "lineStart: f.lineStart," },
+  { id: "reviewer-range-end-not-cut", file: "src/domain/agents/reviewer.ts", find: "lineEnd: Math.min(f.lineEnd, last) }", replace: "lineEnd: f.lineEnd }" },
   // One enumeration of reviewable hunks: what is refused, which section owns a path, and who reads it.
   { id: "enum-allows-no-path", file: "src/domain/diff/hunk-lookup.ts", find: '  if (file === null) return "no path (both sides /dev/null)";\n', replace: "" },
   { id: "enum-allows-repeated-path", file: "src/domain/diff/hunk-lookup.ts", find: "  if (repeated) return `repeats path ${file} of an earlier section`;\n", replace: "" },
