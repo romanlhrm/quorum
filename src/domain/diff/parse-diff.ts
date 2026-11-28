@@ -18,6 +18,7 @@ function cleanPath(raw: string): string | null {
  */
 export function parseDiff(raw: string): Diff {
   const lines = raw.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+  if (lines.at(-1) === "") lines.pop(); // the "" after a final newline is not a line of the diff
   const files: DiffFile[] = [];
 
   let i = 0;
@@ -105,7 +106,10 @@ function parseHunk(lines: string[], start: number, header: RegExpExecArray): { h
     if (FILE_HEADER.test(line) || HUNK_HEADER.test(line)) break;
     if (line.startsWith("\\")) continue; // "\ No newline at end of file"
 
-    const marker = line[0];
+    // An empty line while both counts are open is an empty context line that lost its space
+    // (diff.suppressBlankEmpty, an editor trimming trailing spaces), as `git apply` reads it.
+    const open = oldCursor - oldStart < oldLines && newCursor - newStart < newLines;
+    const marker = line === "" && open ? " " : line[0];
     const content = line.slice(1);
     if (marker === "+") {
       body.push({ kind: "add", content, oldLineNo: null, newLineNo: newCursor++ });
@@ -119,7 +123,15 @@ function parseHunk(lines: string[], start: number, header: RegExpExecArray): { h
   }
 
   return {
-    hunk: { header: header[0], oldStart, oldLines, newStart, newLines, lines: body },
+    hunk: {
+      header: header[0],
+      oldStart,
+      oldLines,
+      newStart,
+      newLines,
+      lines: body,
+      matchesHeader: oldCursor - oldStart === oldLines && newCursor - newStart === newLines,
+    },
     next: i,
   };
 }

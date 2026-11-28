@@ -28,6 +28,8 @@ export interface Hunk {
   readonly newStart: number;
   readonly newLines: number;
   readonly lines: DiffLine[];
+  /** False when the body ends short of, or runs past, the header's old/new line counts. */
+  readonly matchesHeader: boolean;
 }
 
 export type FileStatus = "added" | "deleted" | "modified" | "renamed";
