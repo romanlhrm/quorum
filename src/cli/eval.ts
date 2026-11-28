@@ -9,7 +9,7 @@ import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provid
 import { TruthManifest } from "../domain/schemas/eval.ts";
 import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
-import { oneLine } from "../render/report-markdown.ts";
+import { CONTROL, oneLine } from "../render/report-markdown.ts";
 import { errorLabel, internalError } from "./internal-error.ts";
 
 const DATASET_DIR = "eval/dataset";
@@ -33,6 +33,11 @@ export function loadCases(dir: string): EvalCase[] {
     diff: parseDiff(readFileSync(join(dir, `${name}.diff`), "utf8")),
     truth: TruthManifest.parse(JSON.parse(readFileSync(join(dir, `${name}.truth.json`), "utf8"))),
   }));
+}
+
+/** The baseline's JSON with each character of the report's control class as a \u escape, line by line so the layout's newlines stay: `cat` or `git diff` of the file prints none raw, and it parses to the same value. */
+function baselineJson(result: EvalResult): string {
+  return JSON.stringify(result, null, 2).split("\n").map((l) => l.replace(CONTROL, (run) => [...run].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""))).join("\n");
 }
 
 function counterClock(): Clock {
@@ -92,7 +97,7 @@ async function run(
   if (writeBaseline && unclean.length === 0) {
     const path = env["BASELINE_PATH"] ?? BASELINE_PATH;
     try {
-      writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
+      writeFileSync(path, `${baselineJson(result)}\n`);
     } catch (e) {
       process.stderr.write(`cannot write the baseline to ${oneLine(path)} (${errorLabel(e)})\n`);
       return 2;

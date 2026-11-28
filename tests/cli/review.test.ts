@@ -254,6 +254,29 @@ describe("eval --write-baseline", () => {
     expect(renderEvalTable(written)).toBe(out);
   });
 
+  test("a case name's text-direction, line-separator and C1 characters are written to the baseline as \\u escapes, and it parses to the same name (O-1)", async () => {
+    const cps = [0x202e, 0x2028, 0x85]; // built by code so the source holds no raw one
+    const [rlo, ls, c1] = cps.map((c) => String.fromCharCode(c));
+    const name = `w${rlo}x${ls}y${c1}z`;
+    const ds = join(dir, "o1-dataset");
+    mkdirSync(ds);
+    writeFileSync(join(ds, `${name}.diff`), "diff --git a/m.ts b/m.ts\nindex 1111111..2222222 100644\n--- a/m.ts\n+++ b/m.ts\n@@ -0,0 +1,3 @@\n+a\n+b\n+c\n");
+    writeFileSync(join(ds, `${name}.truth.json`), JSON.stringify({ kind: "clean" }));
+    const scripted: LLMProvider = {
+      async complete(req, schema) {
+        const o = req.role === "planner" ? { items: [{ file: "m.ts", hunkIndex: 0, concerns: ["security"], reason: "r" }] } : req.role === "reviewer" ? { findings: [] } : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+        return { parsed: schema.parse(o), raw: JSON.stringify(o), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+      },
+    };
+    const path = join(dir, "o1-baseline.json");
+    expect(await evalMain(["--write-baseline"], { DATASET_DIR: ds, BASELINE_PATH: path }, { provider: scripted })).toBe(0);
+    const text = readFileSync(path, "utf8");
+    for (const c of cps) expect(text.includes(String.fromCharCode(c)), `U+${c.toString(16)} is not raw`).toBe(false);
+    const escaped = (c: number): string => `${"\\"}u${c.toString(16).padStart(4, "0")}`;
+    expect(text).toContain(`"name": "w${escaped(0x202e)}x${escaped(0x2028)}y${escaped(0x85)}z"`);
+    expect(JSON.parse(text).perCase.map((c: { name: string }) => c.name)).toEqual([name]);
+  });
+
   test("writes nothing when the eval cannot replay", async () => {
     const path = join(dir, "baseline.json");
     expect(await evalMain(["--write-baseline"], { BASELINE_PATH: path, FIXTURES_DIR: join(dir, "none") })).toBe(3);
