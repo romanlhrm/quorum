@@ -62,7 +62,7 @@ async function run(text: string, provider: LLMProvider = plansEveryShownHunk) {
     code,
     status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1],
     hunks: Number(/\*\*Hunks:\*\* (\d+)/.exec(out)?.[1]),
-    outside: gaps.flatMap((g) => /(\d+) line\(s\) outside every hunk were not read, first at input line (\d+)/.exec(g)?.slice(1).map(Number) ?? []),
+    outside: gaps.flatMap((g) => /(\d+) line\(s\) outside every hunk, first at input line (\d+)/.exec(g)?.slice(1).map(Number) ?? []),
     gaps,
   };
 }
@@ -74,7 +74,7 @@ describe("README: a gap's count can be too low (round B14, I-B12-2 + I-B12-3)", 
   const gnuDiffU =
     "--- old.sql\t2026-01-01 00:00:00.000000000 +0000\n+++ new.sql\t2026-01-01 00:00:00.000000000 +0000\n@@ -1,4 +1,2 @@\n select 1;\n---\n-- \n select 2;\n";
   test("GNU diff -u of a file that loses `--` and `- ` lines: failed, exit 1, no hunk; 3 lines counted (the two file lines and `@@`), the removed `---` and `-- ` lines not among them", async () => {
-    expect(await run(gnuDiffU)).toEqual({ code: 1, status: "failed", hunks: 0, outside: [3, 1], gaps: ["- diff · 3 line(s) outside every hunk were not read, first at input line 1: not reviewed"] });
+    expect(await run(gnuDiffU)).toEqual({ code: 1, status: "failed", hunks: 0, outside: [3, 1], gaps: ["- diff · 3 line(s) outside every hunk, first at input line 1: not reviewed"] });
   });
 
   // `git diff` of two SQL files, hunk headers whose function text holds a lone carriage return (real git output; the
@@ -84,16 +84,16 @@ describe("README: a gap's count can be too low (round B14, I-B12-2 + I-B12-3)", 
   const loneCrSecond =
     "diff --git a/two.sql b/two.sql\nindex 0e46f7a..2389944 100644\n--- a/two.sql\n+++ b/two.sql\n@@ -1,4 +1,4 @@\n-  select first;\n+  select FIRST;\n   select c0;\n   select c1;\n   select c2;\n@@ -14,8 +14,7 @@ CREATE FUNCTION g()\rBEGIN\n   select d3;\n   select d4;\n   select d5;\n---\n-- \n+x\n   select 8;\n   select e0;\n   select e1;\n";
   test("a lone CR in a hunk header's function text, one hunk: failed, exit 1, nothing reviewed; 4 lines counted, the `--- old note` and `+++ more` lines and the bare `---` not among them", async () => {
-    expect(await run(loneCrOnly)).toEqual({ code: 1, status: "failed", hunks: 0, outside: [4, 5], gaps: ["- diff · 4 line(s) outside every hunk were not read, first at input line 5: not reviewed"] });
+    expect(await run(loneCrOnly)).toEqual({ code: 1, status: "failed", hunks: 0, outside: [4, 5], gaps: ["- diff · 4 line(s) outside every hunk, first at input line 5: not reviewed"] });
   });
   test("a lone CR in the second hunk's header: partial, exit 0, the first hunk reviewed; 2 lines counted (the header and `+x`), the bare `---` and `-- ` not among them", async () => {
-    expect(await run(loneCrSecond)).toEqual({ code: 0, status: "partial", hunks: 1, outside: [2, 11], gaps: ["- diff · 2 line(s) outside every hunk were not read, first at input line 11: not reviewed"] });
+    expect(await run(loneCrSecond)).toEqual({ code: 0, status: "partial", hunks: 1, outside: [2, 11], gaps: ["- diff · 2 line(s) outside every hunk, first at input line 11: not reviewed"] });
   });
 
   // Hand-edited (not git output): a blank line after the counts, then `---`, `-- `, `+d`, `-e`.
   test("a hand-edited hunk with `---`, `-- `, `+d`, `-e` behind a blank line after its counts: partial, 2 lines counted (`+d`, `-e`), the two separator-like lines not", async () => {
     const r = await run(HEAD + "@@ -1 +1 @@\n-a\n+b\n\n---\n-- \n+d\n-e\n");
-    expect(r).toEqual({ code: 0, status: "partial", hunks: 1, outside: [2, 11], gaps: ["- diff · 2 line(s) outside every hunk were not read, first at input line 11: not reviewed"] });
+    expect(r).toEqual({ code: 0, status: "partial", hunks: 1, outside: [2, 11], gaps: ["- diff · 2 line(s) outside every hunk, first at input line 11: not reviewed"] });
   });
   test("past a hunk's counts, `--- x` and `+++ y` are counted: the exception is for a section whose first hunk header was not read", async () => {
     const r = await run(HEAD + "@@ -1 +1 @@\n-a\n+b\n\n--- x\n+++ y\n+d\n");
@@ -158,7 +158,7 @@ describe("README: a column-0 hunk header that is a message's first line, and an 
       status: "partial",
       planned: [1, 1],
       gaps: [
-        "- diff · 1 line(s) outside every hunk were not read, first at input line 1: not reviewed",
+        "- diff · 1 line(s) outside every hunk, first at input line 1: not reviewed",
         "- diff on b.ts · 2 line(s) not in the form git prints, first at input line 11 (section 1, hunk 0): not reviewed",
         "- diff on b.ts · 2 line(s) not in the form git prints, first at input line 11 (section 1, hunk 1): not reviewed",
       ],

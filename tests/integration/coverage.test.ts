@@ -296,7 +296,7 @@ describe("coverage: the deferred half of I5", () => {
     const { seen, report } = await run(raw);
     expect(seen.reviewer).toHaveLength(1);
     expect(seen.reviewer.some((u) => u.includes("eval(c)"))).toBe(false);
-    expect({ gaps: diffGaps(report), status: report.runStatus }).toEqual({ gaps: ["2 line(s) outside every hunk were not read, first at input line 10: not reviewed"], status: "partial" });
+    expect({ gaps: diffGaps(report), status: report.runStatus }).toEqual({ gaps: ["2 line(s) outside every hunk, first at input line 10: not reviewed"], status: "partial" });
   });
 });
 
@@ -311,7 +311,7 @@ describe("coverage: a binary section that comes first on a path (README, Limitat
 describe("coverage: text the parser could not read (design review 2)", () => {
   const sec = (f: string): string => L(`diff --git a/${f} b/${f}`, `--- a/${f}`, `+++ b/${f}`, "@@ -1,1 +1,1 @@", "-a", `+eval(${f.slice(0, -3)})`);
   const git = (name: string): string => fixture(`git/${name}.diff`);
-  const outside = (n: number, line: number): string => `${n} line(s) outside every hunk were not read, first at input line ${line}: not reviewed`;
+  const outside = (n: number, line: number): string => `${n} line(s) outside every hunk, first at input line ${line}: not reviewed`;
   const unread = (n: number, line: number, section: number, hunk: number): string => `${n} line(s) not in the form git prints, first at input line ${line} (section ${section}, hunk ${hunk}): not reviewed`;
   const indent = (raw: string, by: string): string => raw.split("\n").map((l) => (l ? `${by}${l}` : l)).join("\n");
   const ESC = "\u001b";

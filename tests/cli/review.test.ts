@@ -1005,7 +1005,7 @@ describe("CLI: a million unread lines after a section's last hunk (sweep D1, I-4
     const code = await reviewMain([path], {}, { provider: flagsFirstNewLine("x.ts") });
     const tracePath = /trace written to (\S+)/.exec(err)?.[1];
     if (tracePath !== undefined) rmSync(tracePath, { force: true });
-    expect({ code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], gap: out.includes("1000000 line(s) outside every hunk were not read, first at input line 7: not reviewed"), internal: err.includes("internal error") }).toEqual({ code: 0, status: "partial", gap: true, internal: false });
+    expect({ code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], gap: out.includes("1000000 line(s) outside every hunk, first at input line 7: not reviewed"), internal: err.includes("internal error") }).toEqual({ code: 0, status: "partial", gap: true, internal: false });
   });
 });
 
