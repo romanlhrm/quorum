@@ -339,6 +339,23 @@ const MUTS: M[] = [
   { id: "path-prefix-kept", file: "src/domain/diff/parse-diff.ts", find: '  if (path.startsWith("a/") || path.startsWith("b/")) return path.slice(2);\n', replace: "" },
   // Round B14, D1-K-1: the version line of a format-patch signature also takes Apple's build suffix, and only that.
   { id: "parse-between-version-no-apple", file: "src/domain/diff/parse-diff.ts", find: "\\d+\\.\\d+[.\\w]*(?: \\(Apple Git-[\\d.]+\\))?$|", replace: "\\d+\\.\\d+[.\\w]*$|" },
+  // One row per entry of BETWEEN with no pin before round B14 (O-B12-2): the entry removed from the list; tests/domain/parse-diff.between.test.ts.
+  { id: "parse-between-no-AuthorDate", file: "src/domain/diff/parse-diff.ts", find: "|AuthorDate: ", replace: "" },
+  { id: "parse-between-no-Commit", file: "src/domain/diff/parse-diff.ts", find: "|Commit: ", replace: "" },
+  { id: "parse-between-no-CommitDate", file: "src/domain/diff/parse-diff.ts", find: "|CommitDate: ", replace: "" },
+  { id: "parse-between-no-tag", file: "src/domain/diff/parse-diff.ts", find: "|tag ", replace: "" },
+  { id: "parse-between-no-Tagger", file: "src/domain/diff/parse-diff.ts", find: "|Tagger: ", replace: "" },
+  { id: "parse-between-no-Notes", file: "src/domain/diff/parse-diff.ts", find: "|Notes", replace: "" },
+  { id: "parse-between-no-Reflog", file: "src/domain/diff/parse-diff.ts", find: "|Reflog", replace: "" },
+  { id: "parse-between-no-To", file: "src/domain/diff/parse-diff.ts", find: "|To: ", replace: "" },
+  { id: "parse-between-no-Cc", file: "src/domain/diff/parse-diff.ts", find: "|Cc: ", replace: "" },
+  { id: "parse-between-no-Message-Id", file: "src/domain/diff/parse-diff.ts", find: "|Message-I[dD]: ", replace: "" },
+  { id: "parse-between-no-In-Reply-To", file: "src/domain/diff/parse-diff.ts", find: "|In-Reply-To: ", replace: "" },
+  { id: "parse-between-no-References", file: "src/domain/diff/parse-diff.ts", find: "|References: ", replace: "" },
+  { id: "parse-between-no-MIME-Version", file: "src/domain/diff/parse-diff.ts", find: "|MIME-Version: ", replace: "" },
+  { id: "parse-between-no-Content", file: "src/domain/diff/parse-diff.ts", find: "|Content-", replace: "" },
+  { id: "parse-between-no-X", file: "src/domain/diff/parse-diff.ts", find: "|X-|", replace: "|" },
+  { id: "parse-between-no-hex-header", file: "src/domain/diff/parse-diff.ts", find: "|[0-9a-f]{7,40} )/;", replace: ")/;" },
 ];
 
 const root = join(import.meta.dir, "..");

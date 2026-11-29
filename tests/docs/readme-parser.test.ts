@@ -301,3 +301,12 @@ describe("README: the trace record of a failed node (round B14, BI5-B3)", () => 
     expect(records.filter((r) => r.type !== "reviewer" && r.type !== "aggregator").every((r) => r.model === "m" && r.tokens !== null)).toBe(true);
   });
 });
+
+describe("real git output whose lines outside every hunk are forms on the parser's list (round B14, D1-I-3)", () => {
+  for (const name of ["git-log-p-notes", "format-patch-nonascii-subject", "git-show-annotated-tag-empty-message"]) {
+    test(`${name}: success, one hunk, no gap, the finding on f.ts:1`, async () => {
+      const r = await run(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8"));
+      expect({ code: r.code, status: r.status, hunks: r.hunks, gaps: r.gaps, printed: printedLocations() }).toEqual({ code: 0, status: "success", hunks: 1, gaps: [], printed: ["f.ts:1"] });
+    });
+  }
+});
