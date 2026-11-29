@@ -380,6 +380,7 @@ describe("README Limitations state what the round B14 pins show (part b)", () =>
     for (const sentence of [
       "a line that is not a diff line, a hunk header or a `diff --git` line and comes while one of a hunk's counts is still open (a hunk header or a `diff --git` line there ends a short hunk with no gap)",
       "A finding that cites only lines outside that hunk is rejected, listed under Coverage gaps as `finding rejected`, and makes the run `partial`.",
+      "A path that git prints in quotes (a name with a non-ASCII character, by default) is reported as git prints it, quotes and `b/` prefix included: `\"b/caf\\303\\251.ts\"`.",
     ]) {
       expect(text).toContain(sentence);
     }

@@ -209,3 +209,13 @@ describe("README: a finding that cites only lines outside its hunk (round B14, D
     expect({ code: r.code, status: r.status, rejected: out.includes("finding rejected") }).toEqual({ code: 0, status: "success", rejected: false });
   });
 });
+
+/** The locations (`file:line`) of the findings the last run printed. */
+const printedLocations = (): string[] => out.split("\n").filter((l) => l.startsWith("### ")).map((l) => l.split(" · ")[1]!);
+
+describe("README: a path git prints in quotes (round B14, D1-m-2)", () => {
+  test("`git log -p --numstat` of a file named with a non-ASCII letter: the finding prints on git's quoted path, quotes and `b/` prefix included", async () => {
+    await run(readFileSync("tests/fixtures/git/git-log-p-numstat.diff", "utf8"));
+    expect(printedLocations()).toContain('"b/caf\\303\\251.ts":1');
+  });
+});
