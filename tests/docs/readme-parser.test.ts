@@ -189,3 +189,23 @@ describe("README: what ends a hunk that stops short of its counts (round B14, D1
     expect({ code: r.code, status: r.status, gaps: r.gaps }).toEqual({ code: 1, status: "failed", gaps: ["- diff on x.ts · 1 line(s) not in the form git prints, first at input line 8 (section 1, hunk 0): not reviewed"] });
   });
 });
+
+describe("README: a finding that cites only lines outside its hunk (round B14, D1-m-4)", () => {
+  // The same run as the "every finding rejected as outside its hunk" test in tests/cli/review.test.ts, read through the report.
+  const text = "diff --git a/partial.ts b/partial.ts\n--- a/partial.ts\n+++ b/partial.ts\n@@ -1,2 +1,2 @@\n const a = 1;\n-const b = 1;\n+const b = 2;\n";
+  test("line 900 of a 2-line hunk: rejected, listed under Coverage gaps as `finding rejected`, the run is partial and exits 0", async () => {
+    const r = await run(text, scripted(Infinity, () => 900));
+    expect({ code: r.code, status: r.status, section: out.includes("## Coverage gaps (1)"), line: out.split("\n").filter((l) => l.includes("finding rejected")) }).toEqual({
+      code: 0,
+      status: "partial",
+      section: true,
+      line: ['- finding (security) on partial.ts · finding rejected: "t" cites lines 900-900, outside hunk 0'],
+    });
+  });
+  test("a finding that starts in the hunk and runs past it is cut to the hunk, not rejected: success", async () => {
+    const provider = scripted();
+    const spanning: LLMProvider = { complete: (req, schema) => (req.role === "reviewer" ? provider.complete({ ...req, role: "reviewer" }, schema).then((r) => ({ ...r, parsed: schema.parse({ findings: [{ lineStart: 1, lineEnd: 900, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }) })) : provider.complete(req, schema)) };
+    const r = await run(text, spanning);
+    expect({ code: r.code, status: r.status, rejected: out.includes("finding rejected") }).toEqual({ code: 0, status: "success", rejected: false });
+  });
+});
