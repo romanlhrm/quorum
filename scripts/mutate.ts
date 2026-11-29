@@ -342,6 +342,8 @@ const MUTS: M[] = [
   { id: "path-named-new-overridden", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) newPath = p;", replace: "newPath = p;" },
   { id: "path-named-old-not-nulled", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) oldPath = p;", replace: "if (!named) oldPath = p;" },
   { id: "path-named-new-not-nulled", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) newPath = p;", replace: "if (!named) newPath = p;" },
+  // Round B14, D1-K-1: the version line of a format-patch signature also takes Apple's build suffix, and only that.
+  { id: "parse-between-version-no-apple", file: "src/domain/diff/parse-diff.ts", find: "\\d+\\.\\d+[.\\w]*(?: \\(Apple Git-[\\d.]+\\))?$|", replace: "\\d+\\.\\d+[.\\w]*$|" },
 ];
 
 const root = join(import.meta.dir, "..");

@@ -504,3 +504,25 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     }
   });
 });
+
+describe("coverage: the version line of a format-patch signed by Apple's git build (sweep D1, K-1)", () => {
+  // Real git format-patch --stdout output of a commit with no body; only its version line (line 20) was replaced by hand.
+  const raw = fixture("git/format-patch-no-body-apple-version-line.diff");
+
+  test("real git format-patch with no body, its version line replaced by hand with 2.39.3 (Apple Git-146): success, no outside line", async () => {
+    const { report, shown } = await run(raw);
+    expect({ unplaced: parseDiff(raw).unplaced, status: report.runStatus, gaps: diffGaps(report), shown: shown.map((b) => b.label) }).toEqual({ unplaced: [], status: "success", gaps: [], shown: ["a/x.ts#0"] });
+  });
+
+  test("the same output with near misses of that line: each stays outside every hunk; plain and Apple version lines do not", () => {
+    const withLine = (v: string): number[] => parseDiff(raw.replace("\n2.39.3 (Apple Git-146)\n", `\n${v}\n`)).unplaced;
+    const rows: Array<[string, number[]]> = [
+      ["2.39.3 (Apple Git-146) extra", [20]],
+      ["2.39.3 (Other Git-1)", [20]],
+      ["(Apple Git-146)", [20]],
+      ["2.46.0.windows.1", []],
+      ["2.10.1 (Apple Git-99)", []],
+    ];
+    expect(rows.map(([v]) => [v, withLine(v)])).toEqual(rows);
+  });
+});

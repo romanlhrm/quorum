@@ -13,7 +13,7 @@ const BINARY_BODY = /^(?:(?:literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>
 // The text git itself prints outside file sections in its default formats (git log -p, git show, git format-patch):
 // an indented line (a message, a diffstat, a continuation), a commit or tag header, a mail header, the `---` and
 // `-- ` separators, a version line, and a one-line commit header.
-const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d+[.\w]*$|[0-9a-f]{7,40} )/;
+const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d+[.\w]*(?: \(Apple Git-[\d.]+\))?$|[0-9a-f]{7,40} )/;
 
 /**
  * The one test for text outside every hunk: the line holds U+0000 (text that is not UTF-8, such as UTF-16 appended
