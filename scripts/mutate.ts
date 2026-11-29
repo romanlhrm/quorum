@@ -332,6 +332,8 @@ const MUTS: M[] = [
   { id: "verifier-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });', replace: "" },
   // Round B14, C13-I-2 + M-2: the case cell escapes every ASCII punctuation character but - and ., not only | and \.
   { id: "eval-table-case-name-cell-pipe-only", file: "src/render/eval-table.ts", find: "/[!-,\\/:-@[-`{-~]/g", replace: "/[\\\\|]/g" },
+  // Round B14, D1-I-2 fallback: cleanPath drops a leading a/ or b/ from every ---, +++ and rename path.
+  { id: "path-prefix-kept", file: "src/domain/diff/parse-diff.ts", find: '  if (path.startsWith("a/") || path.startsWith("b/")) return path.slice(2);\n', replace: "" },
   // Round B14, D1-K-1: the version line of a format-patch signature also takes Apple's build suffix, and only that.
   { id: "parse-between-version-no-apple", file: "src/domain/diff/parse-diff.ts", find: "\\d+\\.\\d+[.\\w]*(?: \\(Apple Git-[\\d.]+\\))?$|", replace: "\\d+\\.\\d+[.\\w]*$|" },
 ];
