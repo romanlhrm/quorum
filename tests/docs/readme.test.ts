@@ -382,6 +382,8 @@ describe("README Limitations state what the round B14 pins show (part b)", () =>
       "A finding that cites only lines outside that hunk is rejected, listed under Coverage gaps as `finding rejected`, and makes the run `partial`.",
       "A path that git prints in quotes (a name with a non-ASCII character, by default) is reported as git prints it, quotes and `b/` prefix included: `\"b/caf\\303\\251.ts\"`.",
       "A planner can also leave out single hunks of several: on a diff with no coverage gap the run is a `success`, the status line shows the count of hunks and of planned tasks (`Hunks: 2 · Reviewed 1 of 1 planned tasks`), and the report does not name a hunk that has no task. The same hidden-instruction risk applies.",
+      "Of the options of `git diff` it reads `-U<n>`, `-W`, `-w`, `-b`, `-B`, `-C`, `-R`, `--stat` and `--binary` (with `-R`, a binary section is listed with no path); `git diff <blob> <blob>` and `git diff --no-index` give default-format output, which it reads.",
+      "A leading `a/` or `b/` is dropped from every `---`, `+++` and rename path, whatever the flags. It shows when git prints no prefixes (`--no-prefix`, or the config `diff.noprefix`): a file under a top-level folder named `a` or `b` is then reported under the path without that folder, and when a file of that shorter path is also in the diff, the second section is listed as a repeat and not reviewed. `--no-prefix` is not a supported flag.",
     ]) {
       expect(text).toContain(sentence);
     }

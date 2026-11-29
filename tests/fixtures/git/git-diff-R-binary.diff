@@ -1,0 +1,12 @@
+diff --git b/f.ts a/f.ts
+index a470291..04ec35a 100644
+--- b/f.ts
++++ a/f.ts
+@@ -1,4 +1,3 @@
+ x
+ y
+ z
+-w
+diff --git b/img.bin a/img.bin
+index 10b8f3c..a1b06a7 100644
+Binary files b/img.bin and a/img.bin differ

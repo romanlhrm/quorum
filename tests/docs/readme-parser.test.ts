@@ -234,3 +234,41 @@ describe("README: a planner that leaves out one hunk of several (round B14, D1-m
     expect(out).not.toMatch(/\b20\b/);
   });
 });
+
+describe("README: the options of git diff the parser reads, and the limit with no prefixes (round B14, D1-m-3)", () => {
+  // Each flag is named for the committed real git output made with it. A section the parser cannot read, or a hunk it
+  // refuses, would show as a gap other than a binary section (a repeated path comes from the several sections of one file).
+  const flags: Array<[string, string]> = [
+    ["-U<n>", "git-diff-U0"],
+    ["-W", "git-diff-function-context"],
+    ["-w", "git-diff-ignore-all-space"],
+    ["-b", "git-diff-ignore-space-change-blank-lines"],
+    ["-B", "git-diff-B-rewrite"],
+    ["-C", "git-diff-copy-break"],
+    ["--stat", "git-diff-stat-p"],
+    ["--binary", "git-diff-binary"],
+  ];
+  for (const [flag, name] of flags) {
+    test(`git diff ${flag} (${name}): every line placed, no section or hunk refused but a binary one`, () => {
+      const d = parseDiff(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8"));
+      const { shown, gaps } = reviewableHunks(d);
+      expect({ unplaced: d.unplaced, shown: shown.length > 0, gaps: gaps.filter((g) => !g.reason.startsWith("binary file ")) }).toEqual({ unplaced: [], shown: true, gaps: [] });
+    });
+  }
+  test("git diff -R: the changed file is reviewed on its path and a binary section is listed with no path", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-R-binary.diff", "utf8"));
+    expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ code: 0, status: "partial", printed: ["f.ts:1"], gaps: ["- diff · binary file (section 2): not reviewed"] });
+  });
+  test("git diff <blob> <blob> and git diff --no-index: default-format output, read: success, the finding on the path git printed", async () => {
+    for (const [name, printed] of [["git-diff-two-blobs-x-and-a-x", "a/x.ts:1"], ["git-diff-no-index-dir1-dir2", "dir2/f.ts:1"]] as const) {
+      const r = await run(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8"));
+      expect({ name, code: r.code, status: r.status, printed: printedLocations() }).toEqual({ name, code: 0, status: "success", printed: [printed] });
+    }
+  });
+  test("with no prefixes (git diff --no-prefix, or the config diff.noprefix): a file under a top-level a/ folder is reported without it, and a second section on that shorter path is listed as a repeat and not reviewed", async () => {
+    let r = await run(readFileSync("tests/fixtures/git/git-diff-no-prefix-top-level-a.diff", "utf8"));
+    expect({ status: r.status, printed: printedLocations() }).toEqual({ status: "success", printed: ["x.ts:1"] });
+    r = await run(readFileSync("tests/fixtures/git/git-diff-no-prefix-top-level-a-and-root.diff", "utf8"));
+    expect({ status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ status: "partial", printed: ["x.ts:1"], gaps: ["- diff on x.ts · repeats path x.ts of an earlier section (section 2, hunk 0): not reviewed"] });
+  });
+});
