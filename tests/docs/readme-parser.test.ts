@@ -259,6 +259,14 @@ describe("README: the options of git diff the parser reads, and the limit with n
     const r = await run(readFileSync("tests/fixtures/git/git-diff-R-binary.diff", "utf8"));
     expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ code: 0, status: "partial", printed: ["f.ts:1"], gaps: ["- diff · binary file (section 2): not reviewed"] });
   });
+  test("git diff -R: a renamed binary is listed with its path, beside the binary that is not a rename and has none (C14d-I-1)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-R-binary-rename.diff", "utf8"));
+    expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ code: 0, status: "partial", printed: ["f.ts:1"], gaps: ["- diff on old.bin · binary file (section 2): not reviewed"] });
+  });
+  test("git diff --stat alone prints no hunk: exit 1, no report, one line on stderr; with -p it is read (C14d-m-2)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-stat-only.diff", "utf8"));
+    expect({ code: r.code, out, err }).toEqual({ code: 1, out: "", err: "no reviewable hunk found in the input\n" });
+  });
   test("git diff <blob> <blob> and git diff --no-index: default-format output, read: success, the finding on the path git printed", async () => {
     for (const [name, printed] of [["git-diff-two-blobs-x-and-a-x", "a/x.ts:1"], ["git-diff-no-index-dir1-dir2", "dir2/f.ts:1"]] as const) {
       const r = await run(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8"));
