@@ -103,7 +103,7 @@ const MUTS: M[] = [
   { id: "parse-header-index-unknown", file: "src/domain/diff/parse-diff.ts", find: "|new mode|index|similarity index|", replace: "|new mode|similarity index|" },
   { id: "parse-between-hunks-unrecorded", file: "src/domain/diff/parse-diff.ts", find: '      if (line.trim() !== "") pending.push(i + 1);\n', replace: "" },
   { id: "parse-blank-between-hunks-unread", file: "src/domain/diff/parse-diff.ts", find: '      if (line.trim() !== "") pending.push(i + 1);\n', replace: "      pending.push(i + 1);\n" },
-  { id: "parse-pending-never-inside", file: "src/domain/diff/parse-diff.ts", find: "    unplaced.push(...pending);\n", replace: "" },
+  { id: "parse-pending-never-inside", file: "src/domain/diff/parse-diff.ts", find: "    for (const n of pending) unplaced.push(n);\n", replace: "" },
   { id: "parse-cut-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "    if (cut) unplaced.push(next + 1);\n", replace: "" },
   { id: "parse-cut-needs-both-counts", file: "src/domain/diff/parse-diff.ts", find: "cut = oldCursor - oldStart < oldLines || newCursor - newStart < newLines;", replace: "cut = oldCursor - oldStart < oldLines && newCursor - newStart < newLines;" },
   { id: "parse-trailing-unrecorded", file: "src/domain/diff/parse-diff.ts", find: "  const outside = pending.filter((n) => unreadShape(lines[n - 1]!));", replace: "  const outside: number[] = [];" },
@@ -314,7 +314,7 @@ const MUTS: M[] = [
   { id: "parse-binary-body-ungated", file: "src/domain/diff/parse-diff.ts", find: "else if (binaryBody && (", replace: "else if ((" },
   { id: "parse-binary-body-no-reset", file: "src/domain/diff/parse-diff.ts", find: "      binaryBody = false;\n", replace: "" },
   { id: "parse-binary-body-no-delta", file: "src/domain/diff/parse-diff.ts", find: "(?:literal|delta) \\d+", replace: "(?:literal) \\d+" },
-  { id: "parse-backward-hunk-header-listed", file: "src/domain/diff/parse-diff.ts", find: "    unplaced.push(...pending);\n", replace: "    unplaced.push(...pending, ...(hunks.length > 0 && pending.length === 0 && Number(m[1]) <= hunks.at(-1)!.oldStart ? [i + 1] : []));\n" },
+  { id: "parse-backward-hunk-header-listed", file: "src/domain/diff/parse-diff.ts", find: "    for (const n of pending) unplaced.push(n);\n", replace: "    for (const n of pending) unplaced.push(n);\n    if (hunks.length > 0 && pending.length === 0 && Number(m[1]) <= hunks.at(-1)!.oldStart) unplaced.push(i + 1);\n" },
   { id: "parse-context-past-counts-cut", file: "src/domain/diff/parse-diff.ts", find: '    } else if (marker === " ") {', replace: '    } else if (marker === " " && open) {' },
   // Round B13, N-2: a | or a \ in a case name is escaped in its per-case row.
   { id: "eval-table-case-name-cell-raw", file: "src/render/eval-table.ts", find: '.replace(/[!-,\\/:-@[-`{-~]/g, "\\\\$&")', replace: "" },

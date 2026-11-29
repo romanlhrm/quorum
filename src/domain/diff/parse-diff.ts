@@ -56,7 +56,7 @@ export function parseDiff(raw: string): Diff {
     if (lines[i]!.includes("\r")) loneCr.push(i + 1);
     const { file, next, outside } = parseFile(lines, i);
     files.push(file);
-    unplaced.push(...outside);
+    for (const n of outside) unplaced.push(n);
     i = next;
   }
 
@@ -124,7 +124,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       i++;
       continue;
     }
-    unplaced.push(...pending);
+    for (const n of pending) unplaced.push(n);
     pending = [];
     const { hunk, next, cut } = parseHunk(lines, i, m);
     hunks.push(hunk);

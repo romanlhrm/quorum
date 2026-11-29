@@ -145,3 +145,19 @@ describe("parseDiff — structure", () => {
     ]);
   });
 });
+
+describe("parseDiff: a million unread lines in one section (sweep D1, I-4)", () => {
+  const head = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n";
+  const hunk = "@@ -1 +1 @@\n-a\n+b\n";
+  const junk = "junk line\n".repeat(1_000_000);
+
+  test("after the section's last hunk: every line is listed outside every hunk, with no throw", () => {
+    const diff = parseDiff(head + hunk + junk);
+    expect({ outside: diff.unplaced.length, first: diff.unplaced[0], last: diff.unplaced.at(-1), inSection: diff.files[0]!.unplaced.length }).toEqual({ outside: 1_000_000, first: 7, last: 1_000_006, inSection: 0 });
+  });
+
+  test("between the section's header and its first hunk: every line is listed in the section, with no throw", () => {
+    const diff = parseDiff(head + junk + hunk);
+    expect({ outside: diff.unplaced.length, inSection: diff.files[0]!.unplaced.length, first: diff.files[0]!.unplaced[0], hunks: diff.files[0]!.hunks.length }).toEqual({ outside: 0, inSection: 1_000_000, first: 4, hunks: 1 });
+  });
+});

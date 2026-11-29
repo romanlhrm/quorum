@@ -929,3 +929,30 @@ describe("CLI: a provider that rejects with a value that gives no text (break-it
     expect(rows).toEqual(want);
   });
 });
+
+/** The planner plans `file` hunk 0 for security; the reviewer flags its window's first new line; the verifier upholds. */
+function flagsFirstNewLine(file: string): LLMProvider {
+  return {
+    async complete(req, schema) {
+      const line = Number(/^\s*(\d+) [+ ] /m.exec(req.user)?.[1] ?? 1);
+      const parsed =
+        req.role === "planner"
+          ? { items: [{ file, hunkIndex: 0, concerns: ["security"], reason: "x" }] }
+          : req.role === "reviewer"
+            ? { findings: [{ lineStart: line, lineEnd: line, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }
+            : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+      return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+    },
+  };
+}
+
+describe("CLI: a million unread lines after a section's last hunk (sweep D1, I-4)", () => {
+  test("review main() gives a partial report whose gap counts every line, exit 0, with no internal error", async () => {
+    const path = join(dir, "million.diff");
+    writeFileSync(path, "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n" + "junk line\n".repeat(1_000_000));
+    const code = await reviewMain([path], {}, { provider: flagsFirstNewLine("x.ts") });
+    const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+    if (tracePath !== undefined) rmSync(tracePath, { force: true });
+    expect({ code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], gap: out.includes("1000000 line(s) outside every hunk were not read, first at input line 7: not reviewed"), internal: err.includes("internal error") }).toEqual({ code: 0, status: "partial", gap: true, internal: false });
+  });
+});
