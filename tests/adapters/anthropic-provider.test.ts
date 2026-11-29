@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { AnthropicProvider } from "../../src/adapters/llm/anthropic-provider.ts";
 import type { AnthropicCreateParams, AnthropicMessage, MessageCreator } from "../../src/adapters/llm/anthropic-provider.ts";
+import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import type { Clock } from "../../src/domain/ports/clock.ts";
 import type { LlmRequest } from "../../src/domain/ports/llm-provider.ts";
 
@@ -56,6 +57,23 @@ describe("AnthropicProvider", () => {
     expect(seen!.output_config.format.schema["type"]).toBe("object");
     expect(seen!.messages).toEqual([{ role: "user", content: "U" }]);
     expect(JSON.stringify(seen)).not.toContain("temperature");
+  });
+
+  test("the first request it sends equals, field by field, the resolved request the fixtures are keyed on (BI3-B1)", async () => {
+    let seen: AnthropicCreateParams | undefined;
+    const create: MessageCreator = async (p) => {
+      seen ??= p;
+      return msg(JSON.stringify({ answer: 1 }));
+    };
+    await new AnthropicProvider(create, fakeClock()).complete(req, schema);
+    const { resolved } = resolveRequest(req, schema);
+    expect(seen!.model).toBe(resolved.model);
+    expect(seen!.output_config.effort).toBe(resolved.effort);
+    expect(seen!.max_tokens).toBe(resolved.maxTokens);
+    expect(seen!.system).toBe(resolved.system);
+    expect(seen!.messages).toEqual([{ role: "user", content: resolved.user }]);
+    expect(seen!.output_config.format.schema).toEqual(resolved.schemaJson);
+    expect(Object.keys(resolved.schemaJson)).toContain("required");
   });
 
   test("retries on schema-invalid output, feeding the error back, then succeeds", async () => {
