@@ -512,7 +512,9 @@ describe("runReview: a node the scheduler ended failed with nothing on record is
   test("a reviewer whose failure handler's clock throws (call 5) is listed once, with its own reason", async () => {
     const planItems = [{ file: "app.ts", hunkIndex: 0, concerns: ["security"], reason: "x" }];
     const provider = scripted({ planItems, failOn: (req) => req.role === "reviewer" });
-    const { report } = await runReview(diff, { ...deps(), provider, clock: clockThrowingOnCall(5) });
+    const { report, trace } = await runReview(diff, { ...deps(), provider, clock: clockThrowingOnCall(5) });
     expect(report.failedNodes).toEqual([{ nodeId: "t:app.ts#0:security", type: "reviewer", concern: "security", file: "app.ts", reason: "scripted failure for reviewer" }]);
+    // The handler's clock threw: the failure is on record, the reviewer's trace record never written.
+    expect(trace.filter((r) => r.type === "reviewer")).toEqual([]);
   });
 });

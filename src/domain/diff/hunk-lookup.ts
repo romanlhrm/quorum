@@ -37,7 +37,7 @@ function refusal(f: DiffFile, file: string | null, repeated: boolean): string | 
  * a repeated path, or binary. A binary section with no hunk is one gap, index 0.
  * Lines outside every hunk that look like a hunk header but were not read as one, that hold U+0000, that hold
  * lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, or that are non-blank and of
- * no form the parser reads there (`BETWEEN` in parse-diff.ts), are one gap, section 0,
+ * no form the parser reads there, are one gap, section 0,
  * and `diff --git` lines that hold a lone carriage return are one more, section 0 at the next index.
  */
 export function reviewableHunks(diff: Diff): { shown: ReviewableHunk[]; gaps: DiffGap[] } {

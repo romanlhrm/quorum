@@ -50,7 +50,7 @@ export function renderEvalTable(r: EvalResult): string {
   out.push("| case | kept / found | run |");
   out.push("|---|---|---|");
   for (const c of r.perCase) {
-    // A case name is a file name, not Markdown, so every ASCII punctuation character in it but `-` and `.` gets a backslash and reads as itself.
+    // A case name is a file name, not Markdown, so every ASCII punctuation character in it but `-` and `.` gets a backslash.
     out.push(`| ${oneLine(c.name).replace(/[!-,\/:-@[-`{-~]/g, "\\$&")} | ${c.kept} / ${c.total} | ${c.runStatus} |`);
   }
   return `${out.join("\n")}\n`;

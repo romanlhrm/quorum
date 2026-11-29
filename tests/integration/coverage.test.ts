@@ -390,7 +390,7 @@ describe("coverage: text the parser could not read (design review 2)", () => {
     ["git diff of a file whose function line holds U+2028: git's hunk header is read and its hunk reviewed (I-N3)", git("git-diff-u2028-in-function-line"), "success", [], ["e2.js#0"]],
     // Round B12, M-N1: the binary marker's left anchor.
     ["a message line that ends in differ, after a hunkless section, lists no binary file (M-N1)", L("diff --git a/o.ts b/n.ts", "similarity index 100%", "rename from o.ts", "rename to n.ts", "", "commit 2222222222222222222222222222222222222222", "Author: A <a@b>", "Date:   Thu Jan 1 00:00:00 1970 +0000", "", "    The old and new names differ", "") + sec("two.ts"), "success", [], ["two.ts#0"]],
-    // Round B12, C-N1: outside every hunk, a line that is not text git prints there by default joins the outside gap.
+    // Round B12, C-N1: outside every hunk, a line that is not a form on the parser's list joins the outside gap.
     ["git diff --submodule=log: the Submodule line after a section is listed, so the run is never success (C-N1)", git("git-diff-submodule-log"), "partial", [outside(1, 8)], ["other.ts#0"]],
     ["git diff --submodule=log of a submodule bump alone: the Submodule line is listed (C-N1)", git("git-diff-submodule-log-alone"), "failed", [outside(1, 1)], []],
     ["git -c diff.submodule=log diff: the Submodule line is listed (C-N1)", git("git-diff-config-submodule-log"), "partial", [outside(1, 8)], ["other.ts#0"]],
