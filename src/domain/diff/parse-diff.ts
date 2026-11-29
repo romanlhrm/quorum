@@ -13,7 +13,7 @@ const BINARY_BODY = /^(?:(?:literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>
 // The parser's list of the forms read as text outside file sections (from git log -p, git show, git format-patch):
 // an indented line (a message, a diffstat, a continuation), a commit or tag header, a mail header, the `---` and
 // `-- ` separators, a version line, and a one-line commit header.
-const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d+[.\w]*(?: \(Apple Git-[\d.]+\))?$|[0-9a-f]{7,40} )/;
+const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d[.\w]*(?: \(Apple Git-[\d.]+\))?$|[0-9a-f]{7,40} )/;
 
 /**
  * The one test for text outside every hunk: the line holds U+0000 (text that is not UTF-8, such as UTF-16 appended
@@ -24,6 +24,13 @@ const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Com
 function unreadShape(line: string): boolean {
   if (line.includes("\u0000") || line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece))) return true;
   return line.trim() !== "" && !BETWEEN.test(line);
+}
+
+/** `Binary files X and Y differ`, X and Y any text: string tests, so one long line costs linear time. */
+function binaryMarker(line: string): boolean {
+  if (!line.startsWith("Binary files ") || !line.endsWith(" differ")) return false;
+  const and = line.indexOf(" and ", "Binary files ".length);
+  return and !== -1 && and + " and ".length <= line.length - " differ".length;
 }
 
 /** Strip a leading `a/` or `b/` git prefix; map `/dev/null` to null. */
@@ -101,7 +108,7 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       newPath = cleanPath(line.slice("rename to ".length));
     } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
-    else if (/^Binary files .* and .* differ$/s.test(line)) binary = true;
+    else if (binaryMarker(line)) binary = true;
     else if (line === "GIT binary patch") binary = binaryBody = true;
     else if (binaryBody && (line.trim() === "" || BINARY_BODY.test(line))) binaryBody = true;
     else if (line.trim() !== "" && !GIT_HEADER.test(line)) {

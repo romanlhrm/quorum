@@ -289,7 +289,7 @@ const MUTS: M[] = [
   { id: "cli-not-utf8-any-shown", file: "src/cli/review.ts", find: "  if (reviewable.shown.length === 0 && reviewable.gaps.every((g) => g.section === 0)) {", replace: "  if (reviewable.gaps.every((g) => g.section === 0)) {" },
   { id: "cli-not-utf8-any-gap", file: "src/cli/review.ts", find: " && reviewable.gaps.every((g) => g.section === 0)) {", replace: ") {" },
   { id: "cli-not-utf8-no-gap-only", file: "src/cli/review.ts", find: "reviewable.gaps.every((g) => g.section === 0)", replace: "reviewable.gaps.length === 0" },
-  { id: "parse-binary-prefix-only", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/s.test(line)", replace: 'line.startsWith("Binary files")' },
+  { id: "parse-binary-prefix-only", file: "src/domain/diff/parse-diff.ts", find: "else if (binaryMarker(line)) binary = true;", replace: 'else if (line.startsWith("Binary files")) binary = true;' },
   { id: "parse-git-header-no-mode", file: "src/domain/diff/parse-diff.ts", find: "(?:old mode|new mode|index|", replace: "(?:index|" },
   { id: "parse-git-header-no-dissimilarity", file: "src/domain/diff/parse-diff.ts", find: "|similarity index|dissimilarity index|copy from|", replace: "|similarity index|copy from|" },
   { id: "parse-hunk-like-no-pipe", file: "src/domain/diff/parse-diff.ts", find: "const HUNK_LIKE = /^(?:[\\s>|]|", replace: "const HUNK_LIKE = /^(?:[\\s>]|" },
@@ -307,8 +307,8 @@ const MUTS: M[] = [
   { id: "parse-strict-blank-unread", file: "src/domain/diff/parse-diff.ts", find: '  return line.trim() !== "" && !BETWEEN.test(line);', replace: "  return !BETWEEN.test(line);" },
   { id: "parse-binary-body-unread", file: "src/domain/diff/parse-diff.ts", find: 'else if (binaryBody && (line.trim() === "" || BINARY_BODY.test(line))) binaryBody = true;', replace: "else if (false) binaryBody = true;" },
   { id: "parse-binary-body-no-literal", file: "src/domain/diff/parse-diff.ts", find: "/^(?:(?:literal|delta) \\d+|", replace: "/^(?:" },
-  { id: "parse-binary-marker-no-s-flag", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/s.test(line)", replace: "/^Binary files .* and .* differ$/.test(line)" },
-  { id: "parse-binary-marker-unanchored", file: "src/domain/diff/parse-diff.ts", find: "/^Binary files .* and .* differ$/s.test(line)", replace: "/differ$/.test(line)" },
+  { id: "parse-binary-marker-no-s-flag", file: "src/domain/diff/parse-diff.ts", find: '  if (!line.startsWith("Binary files ") || !line.endsWith(" differ")) return false;\n', replace: '  if (!line.startsWith("Binary files ") || !line.endsWith(" differ") || line.includes("\\r")) return false;\n' },
+  { id: "parse-binary-marker-unanchored", file: "src/domain/diff/parse-diff.ts", find: "else if (binaryMarker(line)) binary = true;", replace: 'else if (line.endsWith("differ")) binary = true;' },
   { id: "parse-hunk-header-tail-dot", file: "src/domain/diff/parse-diff.ts", find: "@@([^\\r]*)$/;", replace: "@@(.*)$/;" },
   { id: "parse-hunk-header-tail-any", file: "src/domain/diff/parse-diff.ts", find: "@@([^\\r]*)$/;", replace: "@@([\\s\\S]*)$/;" },
   { id: "cli-not-utf8-some-nul", file: "src/cli/review.ts", find: "diff.unplaced.every((n) => rawLines[n - 1]?.includes(", replace: "diff.unplaced.some((n) => rawLines[n - 1]?.includes(" },
@@ -338,7 +338,7 @@ const MUTS: M[] = [
   // Round B14, D1-I-2 fallback: cleanPath drops a leading a/ or b/ from every ---, +++ and rename path.
   { id: "path-prefix-kept", file: "src/domain/diff/parse-diff.ts", find: '  if (path.startsWith("a/") || path.startsWith("b/")) return path.slice(2);\n', replace: "" },
   // Round B14, D1-K-1: the version line of a format-patch signature also takes Apple's build suffix, and only that.
-  { id: "parse-between-version-no-apple", file: "src/domain/diff/parse-diff.ts", find: "\\d+\\.\\d+[.\\w]*(?: \\(Apple Git-[\\d.]+\\))?$|", replace: "\\d+\\.\\d+[.\\w]*$|" },
+  { id: "parse-between-version-no-apple", file: "src/domain/diff/parse-diff.ts", find: "\\d+\\.\\d[.\\w]*(?: \\(Apple Git-[\\d.]+\\))?$|", replace: "\\d+\\.\\d[.\\w]*$|" },
   // One row per entry of BETWEEN with no pin before round B14 (O-B12-2): the entry removed from the list; tests/domain/parse-diff.between.test.ts.
   { id: "parse-between-no-AuthorDate", file: "src/domain/diff/parse-diff.ts", find: "|AuthorDate: ", replace: "" },
   { id: "parse-between-no-Commit", file: "src/domain/diff/parse-diff.ts", find: "|Commit: ", replace: "" },
@@ -361,6 +361,15 @@ const MUTS: M[] = [
   { id: "planner-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "    if (isFatal(e)) throw e;\n", replace: "    if (e instanceof Object && isFatal(e)) throw e;\n" },
   { id: "reviewer-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: '      if (isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"', replace: '      if (e instanceof Object && isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"' },
   { id: "verifier-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "      if (isFatal(e)) fatal ??= e;\n      verdictByFinding.set(", replace: "      if (e instanceof Object && isFatal(e)) fatal ??= e;\n      verdictByFinding.set(" },
+  // Round B15, C14-M-5: the binary marker as string tests, each bound; the version form with one digit after the dot.
+  { id: "binary-marker-prefix-no-space", file: "src/domain/diff/parse-diff.ts", find: '!line.startsWith("Binary files ")', replace: '!line.startsWith("Binary files")' },
+  { id: "binary-marker-suffix-no-space", file: "src/domain/diff/parse-diff.ts", find: '!line.endsWith(" differ")', replace: '!line.endsWith("differ")' },
+  { id: "binary-marker-and-from-start", file: "src/domain/diff/parse-diff.ts", find: 'line.indexOf(" and ", "Binary files ".length)', replace: 'line.indexOf(" and ")' },
+  { id: "binary-marker-no-not-found-check", file: "src/domain/diff/parse-diff.ts", find: 'return and !== -1 && and + " and ".length', replace: 'return and + " and ".length' },
+  { id: "binary-marker-strict-bound", file: "src/domain/diff/parse-diff.ts", find: 'and + " and ".length <= line.length', replace: 'and + " and ".length < line.length' },
+  { id: "binary-marker-no-and-length", file: "src/domain/diff/parse-diff.ts", find: 'and + " and ".length <= line.length - " differ".length', replace: 'and <= line.length - " differ".length' },
+  { id: "parse-between-version-quadratic", file: "src/domain/diff/parse-diff.ts", find: "|\\d+\\.\\d[.\\w]*(?: \\(Apple", replace: "|\\d+\\.\\d+[.\\w]*(?: \\(Apple" },
+  { id: "parse-between-version-no-digit-after-dot", file: "src/domain/diff/parse-diff.ts", find: "|\\d+\\.\\d[.\\w]*(?: \\(Apple", replace: "|\\d+\\.[.\\w]*(?: \\(Apple" },
 ];
 
 const root = join(import.meta.dir, "..");
