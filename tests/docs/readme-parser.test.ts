@@ -279,6 +279,33 @@ describe("README: the options of git diff the parser reads, and the limit with n
     r = await run(readFileSync("tests/fixtures/git/git-diff-no-prefix-top-level-a-and-root.diff", "utf8"));
     expect({ status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ status: "partial", printed: ["x.ts:1"], gaps: ["- diff on x.ts · repeats path x.ts of an earlier section (section 2, hunk 0): not reviewed"] });
   });
+  test("with no prefixes, a/x.ts, b/x.ts and x.ts all come out as x.ts: each later section is listed as a repeat (C14d-m-1)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-no-prefix-three-x.diff", "utf8"));
+    expect({ status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({
+      status: "partial",
+      printed: ["x.ts:1"],
+      gaps: ["- diff on x.ts · repeats path x.ts of an earlier section (section 2, hunk 0): not reviewed", "- diff on x.ts · repeats path x.ts of an earlier section (section 3, hunk 0): not reviewed"],
+    });
+  });
+  test("with the default flags, a binary file renamed from r.bin to a/r.bin is listed as r.bin: the folder is lost (C14d-m-1)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-binary-rename-into-a.diff", "utf8"));
+    expect({ code: r.code, status: r.status, gaps: r.gaps }).toEqual({ code: 1, status: "failed", gaps: ["- diff on r.bin · binary file (section 1): not reviewed"] });
+  });
+  test("a path git prints in quotes (default flags): the modified file keeps `b/`, the deleted file keeps `a/`, a binary section is listed with no path, and a renamed binary with its quoted path, its folder `a/` kept (C14d-I-2, C14d-m-1)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-quoted-paths.diff", "utf8"));
+    // The deleted file's hunk has no new line, so its finding is rejected (see the finding-rejected sentence): its path shows on that gap.
+    expect({ code: r.code, status: r.status, printed: printedLocations(), rejected: out.split("\n").filter((l) => l.includes("finding rejected")), gaps: r.gaps }).toEqual({
+      code: 0,
+      status: "partial",
+      printed: ['"b/caf\\303\\251.ts":1'],
+      rejected: ['- finding (security) on "a/caf\\303\\251rm.ts" · finding rejected: "t" cites lines 1-1, outside hunk 0'],
+      gaps: ['- diff on "a/caf\\303\\251u.bin" · binary file (section 1): not reviewed', "- diff · binary file (section 2): not reviewed", '- diff on "caf\\303\\251t.bin" · binary file (section 5): not reviewed'],
+    });
+  });
+  test("with diff.mnemonicPrefix, git prints i/ and w/ and the path is reported with the prefix: w/x.ts (C14-O-5)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-mnemonic-prefix.diff", "utf8"));
+    expect({ code: r.code, status: r.status, printed: printedLocations() }).toEqual({ code: 0, status: "success", printed: ["w/x.ts:1"] });
+  });
 });
 
 describe("README: the trace record of a failed node (round B14, BI5-B3)", () => {
