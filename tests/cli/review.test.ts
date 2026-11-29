@@ -956,3 +956,40 @@ describe("CLI: a million unread lines after a section's last hunk (sweep D1, I-4
     expect({ code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], gap: out.includes("1000000 line(s) outside every hunk were not read, first at input line 7: not reviewed"), internal: err.includes("internal error") }).toEqual({ code: 0, status: "partial", gap: true, internal: false });
   });
 });
+
+/** The planner plans every block it is shown for security; each reviewer flags its window's first new line; verifiers uphold. */
+const plansEveryShownHunk: LLMProvider = {
+  async complete(req, schema) {
+    const blocks = [...req.user.matchAll(/^### file="(.*)" hunkIndex=(\d+)$/gm)].map((m) => ({ file: m[1]!, hunkIndex: Number(m[2]), concerns: ["security"], reason: "x" }));
+    const line = Number(/^\s*(\d+) [+ ] /m.exec(req.user)?.[1] ?? 1);
+    const parsed =
+      req.role === "planner"
+        ? { items: blocks }
+        : req.role === "reviewer"
+          ? { findings: [{ lineStart: line, lineEnd: line, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }
+          : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+    return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+  },
+};
+
+describe("CLI: a finding prints on its own file's path, with or without git's prefixes (sweep D1, I-2)", () => {
+  // Real git outputs of one throwaway repository with a top-level folder a/ (tests/fixtures/git).
+  const rows: Array<[string, string[]]> = [
+    ["git-diff-no-prefix-top-level-a", ["a/x.ts:1"]],
+    ["git-diff-no-prefix-top-level-a-and-root", ["a/x.ts:1", "x.ts:1"]],
+    ["git-diff-no-prefix-M-rename-a-to-b", ["b/moved.ts:2"]],
+    ["git-diff-R-top-level-a", ["a/x.ts:1", "x.ts:1"]],
+    ["git-diff-top-level-a", ["a/x.ts:1", "x.ts:1"]],
+  ];
+  for (const [name, locations] of rows) {
+    test(`review main() on ${name}: success, each finding on the changed file's path, no repeats-path gap`, async () => {
+      out = "";
+      err = "";
+      const code = await reviewMain([`tests/fixtures/git/${name}.diff`], {}, { provider: plansEveryShownHunk });
+      const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+      if (tracePath !== undefined) rmSync(tracePath, { force: true });
+      const printed = out.split("\n").filter((l) => l.startsWith("### ")).map((l) => l.split(" · ")[1]).sort();
+      expect({ code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], printed, repeats: out.includes("repeats path") }).toEqual({ code: 0, status: "success", printed: locations, repeats: false });
+    });
+  }
+});

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 
 describe("parseDiff — file statuses", () => {
@@ -159,5 +160,28 @@ describe("parseDiff: a million unread lines in one section (sweep D1, I-4)", () 
   test("between the section's header and its first hunk: every line is listed in the section, with no throw", () => {
     const diff = parseDiff(head + junk + hunk);
     expect({ outside: diff.unplaced.length, inSection: diff.files[0]!.unplaced.length, first: diff.files[0]!.unplaced[0], hunks: diff.files[0]!.hunks.length }).toEqual({ outside: 0, inSection: 1_000_000, first: 4, hunks: 1 });
+  });
+});
+
+describe("parseDiff: a section's prefixes are read from its diff --git line (sweep D1, I-2)", () => {
+  const paths = (name: string): string[] =>
+    parseDiff(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8")).files.map((f) => `${f.oldPath} -> ${f.newPath} [${f.status}]`);
+  // Each row: a real git output of one throwaway repository with a top-level folder a/, and the paths git's own
+  // `git diff --name-status -z` gives for the same commits and flags.
+  const rows: Array<[string, string, string[]]> = [
+    ["git diff --no-prefix, only a/x.ts changed: the path keeps its a/ folder", "git-diff-no-prefix-top-level-a", ["a/x.ts -> a/x.ts [modified]"]],
+    ["git diff --no-prefix, a/x.ts and x.ts changed: two paths, not one path twice", "git-diff-no-prefix-top-level-a-and-root", ["a/x.ts -> a/x.ts [modified]", "x.ts -> x.ts [modified]"]],
+    ["git diff --no-prefix -M, a/moved.ts renamed to b/moved.ts with an edit: the rename lines give the paths as written", "git-diff-no-prefix-M-rename-a-to-b", ["a/moved.ts -> b/moved.ts [renamed]"]],
+    ["git diff -R (b/P a/P on the diff --git line): each side's prefix is dropped", "git-diff-R-top-level-a", ["a/x.ts -> a/x.ts [modified]", "x.ts -> x.ts [modified]"]],
+    ["default git diff with a top-level a/ folder: a/ and b/ are dropped once", "git-diff-top-level-a", ["a/x.ts -> a/x.ts [modified]", "x.ts -> x.ts [modified]"]],
+  ];
+  for (const [name, fixture, want] of rows) test(name, () => expect(paths(fixture)).toEqual(want));
+
+  // Hand-written: git prints no /dev/null side after a rename line; if one comes, that side is null (fail-closed).
+  test("hand-written: after the rename lines, a --- /dev/null or +++ /dev/null line still turns that side to null", () => {
+    const section = (old: string, neu: string): string =>
+      ["diff --git a/o.ts b/n.ts", "similarity index 90%", "rename from o.ts", "rename to n.ts", `--- ${old}`, `+++ ${neu}`, "@@ -1 +1 @@", "-a", "+b", ""].join("\n");
+    const sides = (raw: string) => parseDiff(raw).files.map((f) => [f.oldPath, f.newPath]);
+    expect([sides(section("/dev/null", "b/n.ts")), sides(section("a/o.ts", "/dev/null"))]).toEqual([[[null, "n.ts"]], [["o.ts", null]]]);
   });
 });
