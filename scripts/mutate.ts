@@ -331,7 +331,7 @@ const MUTS: M[] = [
   { id: "errmsg-no-string-check", file: "src/domain/orchestrator.ts", find: 'return typeof m === "string" ? m : "unknown error";', replace: "return m as string;" },
   { id: "reviewer-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "reviewer", concern: n.task.concern, file: n.task.file, reason: "reviewer failed: no reason was recorded" });', replace: "" },
   { id: "reviewer-backstop-ignores-record", file: "src/domain/orchestrator.ts", find: 'n.status !== "success" && !failedNodes.some((f) => f.nodeId === n.id && f.type === "reviewer")', replace: 'n.status !== "success"' },
-  { id: "verifier-backstop-no-verdict", file: "src/domain/orchestrator.ts", find: 'verdictByFinding.set(n.finding.id, { findingId: n.finding.id, outcome: "upheld", verifierConfidence: 0, reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: true });', replace: "" },
+  { id: "verifier-backstop-no-verdict", file: "src/domain/orchestrator.ts", find: 'reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: true });', replace: 'reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: false });' },
   { id: "verifier-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });', replace: "" },
   // Round B14, C13-I-2 + M-2: the case cell escapes every ASCII punctuation character but - and ., not only | and \.
   { id: "eval-table-case-name-cell-pipe-only", file: "src/render/eval-table.ts", find: "/[!-,\\/:-@[-`{-~]/g", replace: "/[\\\\|]/g" },
@@ -370,6 +370,9 @@ const MUTS: M[] = [
   { id: "binary-marker-no-and-length", file: "src/domain/diff/parse-diff.ts", find: 'and + " and ".length <= line.length - " differ".length', replace: 'and <= line.length - " differ".length' },
   { id: "parse-between-version-quadratic", file: "src/domain/diff/parse-diff.ts", find: "|\\d+\\.\\d[.\\w]*(?: \\(Apple", replace: "|\\d+\\.\\d+[.\\w]*(?: \\(Apple" },
   { id: "parse-between-version-no-digit-after-dot", file: "src/domain/diff/parse-diff.ts", find: "|\\d+\\.\\d[.\\w]*(?: \\(Apple", replace: "|\\d+\\.[.\\w]*(?: \\(Apple" },
+  // Round B15, C14-M-4: the two loops that list a million lines, put back as spreads (RangeError past the call-stack limit).
+  { id: "loop-outside-spread", file: "src/domain/diff/parse-diff.ts", find: "    for (const n of outside) unplaced.push(n);\n", replace: "    unplaced.push(...outside);\n" },
+  { id: "loop-pending-spread", file: "src/domain/diff/parse-diff.ts", find: "    for (const n of pending) unplaced.push(n);\n", replace: "    unplaced.push(...pending);\n" },
 ];
 
 const root = join(import.meta.dir, "..");

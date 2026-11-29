@@ -78,7 +78,8 @@ function errMsg(e: unknown): string {
  * count varies with the diff and one node's failure never stalls its siblings.
  * Failures degrade rather than crash: a dead planner yields an empty report, a
  * dead reviewer leaves a visible coverage gap, a dead verifier keeps its finding
- * flagged `unverified`. Emits one trace record per executed node.
+ * flagged `unverified`. Emits one trace record per executed node; a node that
+ * fails before its handler records anything writes none and is listed in the report.
  */
 export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOutcome> {
   const { provider, cfg, concurrency, runId, clock } = deps;
