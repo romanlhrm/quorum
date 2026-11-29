@@ -5,7 +5,7 @@ import { systemClock } from "../adapters/system-clock.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_FIXTURES_DIR, DEFAULT_KEEP } from "../config.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
 import type { Clock } from "../domain/ports/clock.ts";
-import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provider.ts";
+import { isFatal, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { TruthManifest } from "../domain/schemas/eval.ts";
 import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
 import { renderEvalTable } from "../render/eval-table.ts";
@@ -82,7 +82,7 @@ async function run(
       MATCH_TOLERANCE,
     );
   } catch (e) {
-    if (e instanceof FatalProviderError) {
+    if (isFatal(e)) {
       process.stderr.write(`${oneLine(e.message)}\n${REPLAY_HINT}\n`);
       return 3;
     }

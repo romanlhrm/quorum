@@ -46,6 +46,15 @@ export class FatalProviderError extends Error {
   override readonly name = "FatalProviderError";
 }
 
+/** Whether a rejection value is a FatalProviderError. A value that cannot be inspected (a Proxy whose traps throw) is not. */
+export function isFatal(e: unknown): e is FatalProviderError {
+  try {
+    return e instanceof FatalProviderError;
+  } catch {
+    return false;
+  }
+}
+
 export interface LLMProvider {
   complete<T>(req: LlmRequest, schema: z.ZodType<T>): Promise<LlmResult<T>>;
 }

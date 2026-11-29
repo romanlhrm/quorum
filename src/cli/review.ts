@@ -9,7 +9,7 @@ import { reviewableHunks } from "../domain/diff/hunk-lookup.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
 import { runReview, type ReviewOutcome } from "../domain/orchestrator.ts";
 import type { Clock } from "../domain/ports/clock.ts";
-import { FatalProviderError, type LLMProvider } from "../domain/ports/llm-provider.ts";
+import { isFatal, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { oneLine, renderReportMarkdown } from "../render/report-markdown.ts";
 import { renderTraceSummary } from "../render/trace-summary.ts";
 import { errorLabel, internalError } from "./internal-error.ts";
@@ -81,7 +81,7 @@ async function run(
       clock,
     });
   } catch (e) {
-    if (e instanceof FatalProviderError) {
+    if (isFatal(e)) {
       process.stderr.write(`${oneLine(e.message)}\n${REPLAY_HINT}\n`);
       return 3;
     }

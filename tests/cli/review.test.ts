@@ -930,6 +930,58 @@ describe("CLI: a provider that rejects with a value that gives no text (break-it
   });
 });
 
+describe("CLI: a provider that rejects with a value that cannot be inspected (re-review C14, N-I-1)", () => {
+  test("a Proxy whose traps throw and a revoked Proxy at four roles: the run degrades, the node is listed with its reason, no exit 4, no success with a task missing", async () => {
+    type Req = Parameters<LLMProvider["complete"]>[0];
+    // `instanceof` reads the value's prototype: the first trap throws, the revoked Proxy throws a TypeError.
+    const traps = ["get", "set", "has", "getPrototypeOf", "setPrototypeOf", "ownKeys", "getOwnPropertyDescriptor", "defineProperty", "deleteProperty", "isExtensible", "preventExtensions", "apply", "construct"];
+    const allTraps = new Proxy({}, Object.fromEntries(traps.map((t) => [t, () => { throw new Error(`trap ${t}`); }])));
+    const revocable = Proxy.revocable({}, {});
+    revocable.revoke();
+    const values: [string, () => unknown][] = [
+      ["a Proxy whose every trap throws", () => allTraps],
+      ["a revoked Proxy", () => revocable.proxy],
+    ];
+    const roles: [string, (req: Req) => boolean][] = [
+      ["the planner", (req) => req.role === "planner"],
+      ["the security reviewer", (req) => req.role === "reviewer" && req.system.includes("specialising in security.")],
+      ["every reviewer", (req) => req.role === "reviewer"],
+      ["every verifier", (req) => req.role === "verifier"],
+    ];
+    const replay = new ReplayProvider("fixtures/llm");
+    const rows: unknown[] = [];
+    const want: unknown[] = [];
+    for (const [value, make] of values) {
+      for (const [role, hit] of roles) {
+        out = "";
+        err = "";
+        const provider: LLMProvider = { complete: (req, schema) => (hit(req) ? Promise.reject(make()) : replay.complete(req, schema)) };
+        const exit = await reviewMain(["examples/demo.diff"], {}, { provider });
+        const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+        if (tracePath !== undefined) rmSync(tracePath, { force: true });
+        const status = /\*\*Status:\*\* (\w+)/.exec(out)?.[1] ?? "(no report)";
+        const reviewed = /Reviewed (\d+) of (\d+) planned tasks/.exec(out);
+        rows.push({
+          case: `${value} at ${role}`,
+          exit,
+          status,
+          gapLines: out.split("\n").filter((l) => /^- (planner|reviewer|verifier)\b/.test(l)),
+          successWithATaskMissing: status === "success" && reviewed !== null && reviewed[1] !== reviewed[2],
+        });
+        const base = { case: `${value} at ${role}`, successWithATaskMissing: false };
+        const sec = "- reviewer (security) on src/users.ts · unknown error";
+        const cor = "- reviewer (correctness) on src/users.ts · unknown error";
+        const ver = (c: string) => `- verifier (${c}) on src/users.ts · unknown error`;
+        if (role === "the planner") want.push({ ...base, exit: 1, status: "failed", gapLines: ["- planner · unknown error"] });
+        else if (role === "the security reviewer") want.push({ ...base, exit: 0, status: "partial", gapLines: [sec] });
+        else if (role === "every reviewer") want.push({ ...base, exit: 1, status: "failed", gapLines: [sec, cor] });
+        else want.push({ ...base, exit: 0, status: "partial", gapLines: [ver("security"), ver("correctness"), ver("correctness")] });
+      }
+    }
+    expect(rows).toEqual(want);
+  });
+});
+
 /** The planner plans `file` hunk 0 for security; the reviewer flags its window's first new line; the verifier upholds. */
 function flagsFirstNewLine(file: string): LLMProvider {
   return {

@@ -356,6 +356,11 @@ const MUTS: M[] = [
   { id: "parse-between-no-Content", file: "src/domain/diff/parse-diff.ts", find: "|Content-", replace: "" },
   { id: "parse-between-no-X", file: "src/domain/diff/parse-diff.ts", find: "|X-|", replace: "|" },
   { id: "parse-between-no-hex-header", file: "src/domain/diff/parse-diff.ts", find: "|[0-9a-f]{7,40} )/;", replace: ")/;" },
+  // Round B15, C14-N-I-1: one guarded test of a fatal provider error; each orchestrator catch reads no prototype unguarded.
+  { id: "isfatal-no-try", file: "src/domain/ports/llm-provider.ts", find: "  try {\n    return e instanceof FatalProviderError;\n  } catch {\n    return false;\n  }\n", replace: "  return e instanceof FatalProviderError;\n" },
+  { id: "planner-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "    if (isFatal(e)) throw e;\n", replace: "    if (e instanceof Object && isFatal(e)) throw e;\n" },
+  { id: "reviewer-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: '      if (isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"', replace: '      if (e instanceof Object && isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"' },
+  { id: "verifier-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "      if (isFatal(e)) fatal ??= e;\n      verdictByFinding.set(", replace: "      if (e instanceof Object && isFatal(e)) fatal ??= e;\n      verdictByFinding.set(" },
 ];
 
 const root = join(import.meta.dir, "..");

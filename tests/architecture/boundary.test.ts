@@ -141,6 +141,32 @@ describe("one enumeration of reviewable hunks", () => {
   });
 });
 
+describe("one definition of a fatal provider error (re-review C14, N-I-1)", () => {
+  const srcFiles = [...new Glob("src/**/*.ts").scanSync(".")];
+  const fatalTest = /\binstanceof\s+FatalProviderError\b/g;
+  const count = (text: string) => text.match(fatalTest)?.length ?? 0;
+  // The body of isFatal, from its signature to the first closing brace at the start of a line.
+  const body = (text: string) => /export function isFatal\([^)]*\)[^{]*\{[\s\S]*?\n\}\n/.exec(text)?.[0] ?? "";
+
+  test("the pattern catches the test however it is spaced, and the body is found", () => {
+    for (const s of ["e instanceof FatalProviderError", "(e)instanceof  FatalProviderError)", "x instanceof\nFatalProviderError"]) expect({ s, n: count(s) }).toEqual({ s, n: 1 });
+    expect(count("e instanceof FatalProviderErrorX || e instanceof Error")).toBe(0);
+    const sample = "export function isFatal(e: unknown): e is X {\n  try {\n    return e instanceof FatalProviderError;\n  } catch {\n    return false;\n  }\n}\n\nexport interface Y {}\n";
+    expect(count(body(sample))).toBe(1);
+    expect(body(sample).endsWith("  }\n}\n")).toBe(true);
+  });
+
+  test("instanceof FatalProviderError occurs in src only inside isFatal, once", () => {
+    expect(srcFiles.length).toBeGreaterThan(20);
+    const hits = srcFiles.map((file) => {
+      const text = readFileSync(file, "utf8");
+      const inside = count(body(text));
+      return { file: file.split("\\").join("/"), inside, outside: count(text) - inside };
+    }).filter((h) => h.inside + h.outside > 0);
+    expect(hits).toEqual([{ file: "src/domain/ports/llm-provider.ts", inside: 1, outside: 0 }]);
+  });
+});
+
 describe("hexagonal boundary — the domain depends only inward", () => {
   test("there are domain files to check", () => {
     expect(domainFiles.length).toBeGreaterThan(5);
