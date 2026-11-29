@@ -1,0 +1,25 @@
+tag v1
+Tagger: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+Release one
+
+The tag message is printed at column 0.
+- with a bullet
+
+commit 3c7035adee6c5c4314370c95af391a9fdd701ad7
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    A very long subject line that goes on and on past the width a mail header should hold so git folds it
+
+diff --git a/doc.md b/doc.md
+index e3261da..cbc5846 100644
+--- a/doc.md
++++ b/doc.md
+@@ -1,4 +1,4 @@
+ # Doc
+ 
+ - one
+-- two
++- TWO

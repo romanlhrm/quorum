@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main as reviewMain } from "../../src/cli/review.ts";
+import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
+import { reviewableHunks } from "../../src/domain/diff/hunk-lookup.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
 
 // Round B14, part b: the runs behind the README's parser sentences. Each input is real git (or GNU diff) output, or a
@@ -95,5 +97,51 @@ describe("README: a gap's count can be too low (round B14, I-B12-2 + I-B12-3)", 
   test("past a hunk's counts, `--- x` and `+++ y` are counted: the exception is for a section whose first hunk header was not read", async () => {
     const r = await run(HEAD + "@@ -1 +1 @@\n-a\n+b\n\n--- x\n+++ y\n+d\n");
     expect({ status: r.status, outside: r.outside }).toEqual({ status: "partial", outside: [3, 9] });
+  });
+});
+
+describe("README: what a real output pays for the lines outside every hunk (round B14, C13-I-3, I-B12-1, I-B12-7)", () => {
+  // The cost sentence says real git output CAN pay, then two sentences true by construction: the outside gap takes no
+  // hunk out of the review, and a run that lists one is never `success`. Each file below is a real git output.
+  const costs = [
+    "format-patch-series", // a format-patch mail whose body holds a line that is not indented
+    "git-log-p-format-B", // git log -p --format=%B
+    "git-diff-submodule-log", // --submodule=log
+    "git-diff-submodule-diff", // --submodule=diff
+    "git-diff-config-submodule-log", // the config diff.submodule=log
+    "git-show-annotated-tag", // git show of an annotated tag (I-B12-1): its message is not indented
+    "git-log-p-numstat", // an option that adds text at column 0 (I-B12-7)
+  ];
+  for (const name of costs) {
+    test(`${name}: an outside gap, the same hunks shown with it ignored, every shown hunk planned and reviewed, status partial`, async () => {
+      const text = readFileSync(`tests/fixtures/git/${name}.diff`, "utf8");
+      const d = parseDiff(text);
+      const key = (s: Array<{ file: string; hunkIndex: number }>) => s.map((h) => `${h.file}#${h.hunkIndex}`);
+      const shown = key(reviewableHunks(d).shown);
+      expect(d.unplaced.length).toBeGreaterThan(0);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(key(reviewableHunks({ ...d, unplaced: [] }).shown)).toEqual(shown);
+      const r = await run(text);
+      expect({ code: r.code, status: r.status, planned: /Reviewed (\d+) of (\d+) planned tasks/.exec(out)?.slice(1).map(Number), outsideGaps: r.outside.length / 2 }).toEqual({ code: 0, status: "partial", planned: [shown.length, shown.length], outsideGaps: 1 });
+    });
+  }
+  test("a format-patch series whose message holds a hunk header at column 0 pays no outside gap: the sentence says can, and its cost is another one (a hunk read from the message)", () => {
+    const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-series-message-hunk-header.diff", "utf8"));
+    expect(d.unplaced).toEqual([]);
+  });
+  test("every committed real git output: a run that lists an outside gap is never success, and the gap takes no shown hunk out", async () => {
+    const dirName = "tests/fixtures/git";
+    const files = new Bun.Glob("*.diff").scanSync(dirName);
+    let checked = 0;
+    for (const f of [...files].sort()) {
+      const d = parseDiff(readFileSync(`${dirName}/${f}`, "utf8"));
+      if (d.unplaced.length === 0) continue;
+      const shown = reviewableHunks(d).shown.map((h) => `${h.file}#${h.hunkIndex}`);
+      expect({ f, same: reviewableHunks({ ...d, unplaced: [] }).shown.map((h) => `${h.file}#${h.hunkIndex}`) }).toEqual({ f, same: shown });
+      const r = await run(readFileSync(`${dirName}/${f}`, "utf8"));
+      expect({ f, notSuccess: r.status !== "success" }).toEqual({ f, notSuccess: true });
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(20);
   });
 });
