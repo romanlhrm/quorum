@@ -145,3 +145,29 @@ describe("README: what a real output pays for the lines outside every hunk (roun
     expect(checked).toBeGreaterThanOrEqual(20);
   });
 });
+
+describe("README: a column-0 hunk header that is a message's first line, and an indicator set to a space (round B14, I-B12-4, I-B12-5)", () => {
+  // `git log -p --format=%B` over two commits; the older commit's message is `@@ -1,2 +1,2 @@`, a blank line, then prose.
+  const prose =
+    "Change b\n\n\ndiff --git a/b.ts b/b.ts\nindex b85663f..2021030 100644\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-export const b = 1;\n+export const b = 2;\n@@ -1,2 +1,2 @@\n\nSome prose after the header line.\n\n\ndiff --git a/q.ts b/q.ts\nindex 6fe3e3e..1e0d9e5 100644\n--- a/q.ts\n+++ b/q.ts\n@@ -1 +1 @@\n-export const q = 1;\n+export const q = 2;\n";
+  test("the message lines after it are prose: the whole section is listed and not reviewed (b.ts, both hunks), the other section is reviewed, partial", async () => {
+    const r = await run(prose);
+    expect({ code: r.code, status: r.status, planned: /Reviewed (\d+) of (\d+) planned tasks/.exec(out)?.slice(1).map(Number), gaps: r.gaps }).toEqual({
+      code: 0,
+      status: "partial",
+      planned: [1, 1],
+      gaps: [
+        "- diff · 1 line(s) outside every hunk were not read, first at input line 1: not reviewed",
+        "- diff on b.ts · 2 line(s) not in the form git prints, first at input line 11 (section 1, hunk 0): not reviewed",
+        "- diff on b.ts · 2 line(s) not in the form git prints, first at input line 11 (section 1, hunk 1): not reviewed",
+      ],
+    });
+  });
+
+  // `git show --format= --output-indicator-new=' '` of a commit that only adds lines: every line of the hunk starts with a space.
+  const addOnly = "diff --git a/add.ts b/add.ts\nindex cc798ff..eaffb8e 100644\n--- a/add.ts\n+++ b/add.ts\n@@ -1 +1,3 @@\n export const a = 1;\n export const a2 = 2;\n export const a3 = 3;\n";
+  test("an add-only hunk with every line read as context is left with no changed line: its section is listed and the run is failed, exit 1", async () => {
+    const r = await run(addOnly);
+    expect({ code: r.code, status: r.status, gaps: r.gaps }).toEqual({ code: 1, status: "failed", gaps: ["- diff on add.ts · 1 line(s) not in the form git prints, first at input line 5 (section 1, hunk 0): not reviewed"] });
+  });
+});
