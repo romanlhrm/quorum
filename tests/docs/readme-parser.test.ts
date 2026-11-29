@@ -32,28 +32,29 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** The planner plans every block it is shown for security; each reviewer flags its window's first new line; verifiers uphold. */
-const plansEveryShownHunk: LLMProvider = {
+/** The planner plans the first `plan` blocks it is shown (all by default) for security; each reviewer flags `lineAt` of its window's first new line; verifiers uphold. */
+const scripted = (plan = Infinity, lineAt = (l: number) => l): LLMProvider => ({
   async complete(req, schema) {
-    const blocks = [...req.user.matchAll(/^### file="(.*)" hunkIndex=(\d+)$/gm)].map((m) => ({ file: m[1]!, hunkIndex: Number(m[2]), concerns: ["security"], reason: "x" }));
+    const blocks = [...req.user.matchAll(/^### file="(.*)" hunkIndex=(\d+)$/gm)].map((m) => ({ file: m[1]!, hunkIndex: Number(m[2]), concerns: ["security"], reason: "x" })).slice(0, plan);
     const line = Number(/^\s*(\d+) [+ ] /m.exec(req.user)?.[1] ?? 1);
     const parsed =
       req.role === "planner"
         ? { items: blocks }
         : req.role === "reviewer"
-          ? { findings: [{ lineStart: line, lineEnd: line, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }
+          ? { findings: [{ lineStart: lineAt(line), lineEnd: lineAt(line), severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }
           : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
     return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
   },
-};
+});
+const plansEveryShownHunk = scripted();
 
-/** Run the review entry point on diff text under that planner: the exit code, the status, the counts and the gap lines. */
-async function run(text: string) {
+/** Run the review entry point on diff text under a scripted provider: the exit code, the status, the counts and the gap lines. */
+async function run(text: string, provider: LLMProvider = plansEveryShownHunk) {
   out = "";
   err = "";
   const path = join(dir, "in.diff");
   writeFileSync(path, text);
-  const code = await reviewMain([path], {}, { provider: plansEveryShownHunk });
+  const code = await reviewMain([path], {}, { provider });
   const tracePath = /trace written to (\S+)/.exec(err)?.[1];
   if (tracePath !== undefined) rmSync(tracePath, { force: true });
   const gaps = out.split("\n").filter((l) => l.endsWith(": not reviewed"));
@@ -169,5 +170,22 @@ describe("README: a column-0 hunk header that is a message's first line, and an 
   test("an add-only hunk with every line read as context is left with no changed line: its section is listed and the run is failed, exit 1", async () => {
     const r = await run(addOnly);
     expect({ code: r.code, status: r.status, gaps: r.gaps }).toEqual({ code: 1, status: "failed", gaps: ["- diff on add.ts · 1 line(s) not in the form git prints, first at input line 5 (section 1, hunk 0): not reviewed"] });
+  });
+});
+
+describe("README: what ends a hunk that stops short of its counts (round B14, D1-m-5)", () => {
+  const SECOND_SECTION = "diff --git a/y.ts b/y.ts\nindex 1111111..2222222 100644\n--- a/y.ts\n+++ b/y.ts\n@@ -1 +1 @@\n-a\n+b\n";
+  const short = HEAD + "@@ -1,3 +1,3 @@\n-a\n+b\n"; // a hunk whose header counts 3 lines and holds 2
+  test("a hunk header ends it: no gap, success, both hunks reviewed", async () => {
+    const r = await run(short + "@@ -9 +9 @@\n-c\n+d\n");
+    expect({ code: r.code, status: r.status, planned: /Reviewed (\d+) of (\d+) planned tasks/.exec(out)?.slice(1).map(Number), gaps: r.gaps }).toEqual({ code: 0, status: "success", planned: [2, 2], gaps: [] });
+  });
+  test("a `diff --git` line ends it: no gap, success, both sections reviewed", async () => {
+    const r = await run(short + SECOND_SECTION);
+    expect({ code: r.code, status: r.status, planned: /Reviewed (\d+) of (\d+) planned tasks/.exec(out)?.slice(1).map(Number), gaps: r.gaps }).toEqual({ code: 0, status: "success", planned: [2, 2], gaps: [] });
+  });
+  test("any other line that is not a diff line ends it and lists the whole section: nothing reviewed here, failed, exit 1", async () => {
+    const r = await run(short + "junk\n");
+    expect({ code: r.code, status: r.status, gaps: r.gaps }).toEqual({ code: 1, status: "failed", gaps: ["- diff on x.ts · 1 line(s) not in the form git prints, first at input line 8 (section 1, hunk 0): not reviewed"] });
   });
 });

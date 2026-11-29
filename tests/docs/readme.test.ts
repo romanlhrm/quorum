@@ -372,3 +372,15 @@ describe("README Limitations state what the round B12 pins show (I-N5, I-N2)", (
     }
   });
 });
+
+describe("README Limitations state what the round B14 pins show (part b)", () => {
+  // The pins behind these sentences: tests/docs/readme-parser.test.ts, one describe per sentence.
+  test("each sentence is in the README", () => {
+    const text = readFileSync(README, "utf8");
+    for (const sentence of [
+      "a line that is not a diff line, a hunk header or a `diff --git` line and comes while one of a hunk's counts is still open (a hunk header or a `diff --git` line there ends a short hunk with no gap)",
+    ]) {
+      expect(text).toContain(sentence);
+    }
+  });
+});
