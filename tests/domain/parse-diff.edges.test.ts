@@ -238,6 +238,14 @@ describe("parseDiff: the binary marker and the version line accept the lines the
   const OLD_BINARY = /^Binary files .* and .* differ$/s;
   const OLD_BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d+[.\w]*(?: \(Apple Git-[\d.]+\))?$|[0-9a-f]{7,40} )/;
   const sec = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n";
+  // A seeded generator: 32-bit multiply (Math.imul keeps the low bits) and draws from the high bits.
+  const seeded = (start: number) => {
+    let seed = start;
+    return (n: number): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return (seed >>> 16) % n;
+    };
+  };
 
   test("binary marker: each accept and reject row, in a section header, marks the section binary exactly when the old regex matches one of its lines", () => {
     const rows: [string, string][] = [
@@ -276,14 +284,23 @@ describe("parseDiff: the binary marker and the version line accept the lines the
     // Digit-led lines with no CR, NUL or newline reach only BETWEEN's version and hex-header forms.
     const fixed = ["1", "1.", "1.1", "1..", "1.1.", "1.a", "1._", "1.1a", "1.1_x.2", "12.345.6", "2.39.3", "2.39.3 (Apple Git-146)", "1.1 (Apple Git-)", "1.1 (Apple Git-.)", "1. (Apple Git-1)", "1.1!", "1.1 ", "1.1  (Apple Git-1)", "1234567 x", "123456 x", "1.1(Apple Git-1)", "0.0"];
     const parts = ["1", "0", "9", ".", "_", "a", "f", "Z", " ", "(", ")", "-", "!", "Apple", " (Apple Git-", "1.", ".1", "Git-"];
-    let seed = 20261129;
-    const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+    const rnd = seeded(20261129);
     const random: string[] = [];
+    const digits = new Set<number>();
+    const partsUsed = new Set<number>();
     while (random.length < 100_000) {
-      let s = String(rnd(10));
-      for (let k = rnd(9); k > 0; k--) s += parts[rnd(parts.length)];
+      const d = rnd(10);
+      digits.add(d);
+      let s = String(d);
+      for (let k = rnd(9); k > 0; k--) {
+        const p = rnd(parts.length);
+        partsUsed.add(p);
+        s += parts[p];
+      }
       random.push(s);
     }
+    // The generator reaches every leading digit and every part (a generator that loses its low bits would not).
+    expect([digits.size, partsUsed.size]).toEqual([10, parts.length]);
     const lines = [...fixed, ...random];
     const placedNow = new Set(Array.from(lines.keys()));
     for (const n of parseDiff(sec + lines.join("\n") + "\n").unplaced) placedNow.delete(n - 7);
@@ -291,5 +308,34 @@ describe("parseDiff: the binary marker and the version line accept the lines the
     expect({ rows: lines.length, mismatches }).toEqual({ rows: 100_022, mismatches: [] });
     // Both kinds occur among the random lines, and the fixed list holds both.
     expect([random.some((l) => OLD_BETWEEN.test(l)), random.some((l) => !OLD_BETWEEN.test(l)), fixed.filter((l) => OLD_BETWEEN.test(l)).length]).toEqual([true, true, 10]);
+  });
+
+  test("binary marker: 100,000 seeded random lines built from several parts, each in its own section, mark it binary exactly when the old regex matches", () => {
+    const heads = ["Binary files ", "Binary files", "Binary ", "binary files ", " Binary files ", "Binary files  "];
+    const parts = ["a", "b/x.png", " ", "  ", "\r", " and ", "and", " differ", "differ", "!", "Binary files ", " and  differ", "/dev/null"];
+    const rnd = seeded(20261130);
+    const lines: string[] = [];
+    const headsUsed = new Set<number>();
+    const partsUsed = new Set<number>();
+    while (lines.length < 100_000) {
+      const h = rnd(heads.length);
+      headsUsed.add(h);
+      let s = heads[h]!;
+      for (let k = 1 + rnd(7); k > 0; k--) {
+        const p = rnd(parts.length);
+        partsUsed.add(p);
+        s += parts[p];
+      }
+      lines.push(s);
+    }
+    expect([headsUsed.size, partsUsed.size]).toEqual([heads.length, parts.length]);
+    const files = parseDiff(lines.map((l) => `diff --git a/x.ts b/x.ts\n${l}\n`).join("")).files;
+    expect(files.length).toBe(lines.length);
+    // The parser drops one trailing CR from every line before any test (CRLF input), so the oracle reads the line the same way.
+    const seen = (l: string) => (l.endsWith("\r") ? l.slice(0, -1) : l);
+    const mismatches = lines.filter((l, i) => files[i]!.binary !== OLD_BINARY.test(seen(l)));
+    expect(mismatches).toEqual([]);
+    // The set is not all rejects: the old form accepted at least 50 of the lines.
+    expect(lines.filter((l) => OLD_BINARY.test(seen(l))).length).toBeGreaterThanOrEqual(50);
   });
 });
