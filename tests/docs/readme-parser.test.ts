@@ -219,3 +219,18 @@ describe("README: a path git prints in quotes (round B14, D1-m-2)", () => {
     expect(printedLocations()).toContain('"b/caf\\303\\251.ts":1');
   });
 });
+
+describe("README: a planner that leaves out one hunk of several (round B14, D1-m-1)", () => {
+  const twoHunks = HEAD + "@@ -1 +1 @@\n-a\n+b\n@@ -20 +20 @@\n-c\n+d\n";
+  test("it plans one of two: success, exit 0; the status line shows 2 hunks and 1 planned task; the report names no gap and not the hunk left out", async () => {
+    const r = await run(twoHunks, scripted(1));
+    expect({ code: r.code, status: r.status, line: out.split("\n").find((l) => l.startsWith("**Status:**")), gaps: out.includes("Coverage gaps"), printed: printedLocations() }).toEqual({
+      code: 0,
+      status: "success",
+      line: "**Status:** success · **Files:** 1 · **Hunks:** 2 · Reviewed 1 of 1 planned tasks",
+      gaps: false,
+      printed: ["x.ts:1"],
+    });
+    expect(out).not.toMatch(/\b20\b/);
+  });
+});

@@ -381,6 +381,7 @@ describe("README Limitations state what the round B14 pins show (part b)", () =>
       "a line that is not a diff line, a hunk header or a `diff --git` line and comes while one of a hunk's counts is still open (a hunk header or a `diff --git` line there ends a short hunk with no gap)",
       "A finding that cites only lines outside that hunk is rejected, listed under Coverage gaps as `finding rejected`, and makes the run `partial`.",
       "A path that git prints in quotes (a name with a non-ASCII character, by default) is reported as git prints it, quotes and `b/` prefix included: `\"b/caf\\303\\251.ts\"`.",
+      "A planner can also leave out single hunks of several: on a diff with no coverage gap the run is a `success`, the status line shows the count of hunks and of planned tasks (`Hunks: 2 · Reviewed 1 of 1 planned tasks`), and the report does not name a hunk that has no task. The same hidden-instruction risk applies.",
     ]) {
       expect(text).toContain(sentence);
     }
