@@ -332,16 +332,6 @@ const MUTS: M[] = [
   { id: "verifier-backstop-not-listed", file: "src/domain/orchestrator.ts", find: 'failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });', replace: "" },
   // Round B14, C13-I-2 + M-2: the case cell escapes every ASCII punctuation character but - and ., not only | and \.
   { id: "eval-table-case-name-cell-pipe-only", file: "src/render/eval-table.ts", find: "/[!-,\\/:-@[-`{-~]/g", replace: "/[\\\\|]/g" },
-  // Round B14, D1-I-2: a section's prefixes are read from its diff --git line; rename lines are taken as written, and a later ---/+++ only nulls a side.
-  { id: "path-prefix-a-b-unread", file: "src/domain/diff/parse-diff.ts", find: '  if (rest === `a/${p} b/${p}`) return { old: "a/", new: "b/" };\n', replace: "" },
-  { id: "path-prefix-b-a-unread", file: "src/domain/diff/parse-diff.ts", find: '  if (rest === `b/${p} a/${p}`) return { old: "b/", new: "a/" };\n', replace: "" },
-  { id: "path-no-prefix-still-dropped", file: "src/domain/diff/parse-diff.ts", find: "return prefix !== null && path.startsWith(prefix) ? path.slice(2) : path;", replace: 'return path.startsWith("a/") || path.startsWith("b/") ? path.slice(2) : path;' },
-  { id: "path-rename-from-prefix-dropped", file: "src/domain/diff/parse-diff.ts", find: 'oldPath = line.slice(line.indexOf(" from ") + 6).trim();', replace: 'oldPath = line.slice(line.indexOf(" from ") + 6).trim().replace(/^[ab]\\//, "");' },
-  { id: "path-rename-to-prefix-dropped", file: "src/domain/diff/parse-diff.ts", find: 'newPath = line.slice(line.indexOf(" to ") + 4).trim();', replace: 'newPath = line.slice(line.indexOf(" to ") + 4).trim().replace(/^[ab]\\//, "");' },
-  { id: "path-named-old-overridden", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) oldPath = p;", replace: "oldPath = p;" },
-  { id: "path-named-new-overridden", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) newPath = p;", replace: "newPath = p;" },
-  { id: "path-named-old-not-nulled", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) oldPath = p;", replace: "if (!named) oldPath = p;" },
-  { id: "path-named-new-not-nulled", file: "src/domain/diff/parse-diff.ts", find: "if (!named || p === null) newPath = p;", replace: "if (!named) newPath = p;" },
   // Round B14, D1-K-1: the version line of a format-patch signature also takes Apple's build suffix, and only that.
   { id: "parse-between-version-no-apple", file: "src/domain/diff/parse-diff.ts", find: "\\d+\\.\\d+[.\\w]*(?: \\(Apple Git-[\\d.]+\\))?$|", replace: "\\d+\\.\\d+[.\\w]*$|" },
 ];

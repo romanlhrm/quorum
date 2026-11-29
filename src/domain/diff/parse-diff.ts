@@ -26,25 +26,12 @@ function unreadShape(line: string): boolean {
   return line.trim() !== "" && !BETWEEN.test(line);
 }
 
-/**
- * The prefixes git printed around one path on a `diff --git` line: `a/P b/P`, or `b/P a/P` with `-R`.
- * Null when the line does not show them. With `--no-prefix` it shows them only for a rename or copy from `a/P` to
- * `b/P`, whose paths the rename or copy lines give.
- */
-function gitPrefixes(line: string): { old: "a/" | "b/"; new: "a/" | "b/" } | null {
-  const rest = line.slice("diff --git ".length);
-  const p = rest.slice(2, 2 + (rest.length - 5) / 2);
-  if (p === "") return null;
-  if (rest === `a/${p} b/${p}`) return { old: "a/", new: "b/" };
-  if (rest === `b/${p} a/${p}`) return { old: "b/", new: "a/" };
-  return null;
-}
-
-/** A `---` or `+++` path: `/dev/null` is null; the side's prefix is dropped only when git printed prefixes. */
-function sidePath(raw: string, prefix: "a/" | "b/" | null): string | null {
+/** Strip a leading `a/` or `b/` git prefix; map `/dev/null` to null. */
+function cleanPath(raw: string): string | null {
   const path = raw.trim();
   if (path === "/dev/null") return null;
-  return prefix !== null && path.startsWith(prefix) ? path.slice(2) : path;
+  if (path.startsWith("a/") || path.startsWith("b/")) return path.slice(2);
+  return path;
 }
 
 /**
@@ -92,8 +79,6 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
   // files, which carry no ---/+++). Assumes unquoted, space-free paths; the
   // ---/+++ and rename lines below override with the authoritative value
   // (e.g. /dev/null for an add/delete).
-  const prefixes = gitPrefixes(lines[start]!);
-  let named = false; // a rename or copy line gave the paths: git never prefixes those
   const gitPaths = GIT_PATHS.exec(lines[start]!);
   if (gitPaths) {
     oldPath = gitPaths[1]!;
@@ -108,21 +93,14 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
 
     if (line.startsWith("new file mode")) status = "added";
     else if (line.startsWith("deleted file mode")) status = "deleted";
-    else if (line.startsWith("rename from ") || line.startsWith("copy from ")) {
-      if (line.startsWith("rename")) status = "renamed";
-      oldPath = line.slice(line.indexOf(" from ") + 6).trim();
-      named = true;
-    } else if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
-      if (line.startsWith("rename")) status = "renamed";
-      newPath = line.slice(line.indexOf(" to ") + 4).trim();
-      named = true;
-    } else if (line.startsWith("--- ")) {
-      const p = sidePath(line.slice(4), prefixes?.old ?? null);
-      if (!named || p === null) oldPath = p;
-    } else if (line.startsWith("+++ ")) {
-      const p = sidePath(line.slice(4), prefixes?.new ?? null);
-      if (!named || p === null) newPath = p;
-    }
+    else if (line.startsWith("rename from ")) {
+      status = "renamed";
+      oldPath = cleanPath(line.slice("rename from ".length));
+    } else if (line.startsWith("rename to ")) {
+      status = "renamed";
+      newPath = cleanPath(line.slice("rename to ".length));
+    } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
+    else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
     else if (/^Binary files .* and .* differ$/s.test(line)) binary = true;
     else if (line === "GIT binary patch") binary = binaryBody = true;
     else if (binaryBody && (line.trim() === "" || BINARY_BODY.test(line))) binaryBody = true;

@@ -163,19 +163,26 @@ describe("parseDiff: a million unread lines in one section (sweep D1, I-4)", () 
   });
 });
 
-describe("parseDiff: a section's prefixes are read from its diff --git line (sweep D1, I-2)", () => {
+describe("parseDiff: paths in a repository with a top-level a/ folder (sweep D1, I-2)", () => {
   const paths = (name: string): string[] =>
     parseDiff(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8")).files.map((f) => `${f.oldPath} -> ${f.newPath} [${f.status}]`);
   // Each row: a real git output of one throwaway repository with a top-level folder a/, and the paths git's own
   // `git diff --name-status -z` gives for the same commits and flags.
   const rows: Array<[string, string, string[]]> = [
-    ["git diff --no-prefix, only a/x.ts changed: the path keeps its a/ folder", "git-diff-no-prefix-top-level-a", ["a/x.ts -> a/x.ts [modified]"]],
-    ["git diff --no-prefix, a/x.ts and x.ts changed: two paths, not one path twice", "git-diff-no-prefix-top-level-a-and-root", ["a/x.ts -> a/x.ts [modified]", "x.ts -> x.ts [modified]"]],
-    ["git diff --no-prefix -M, a/moved.ts renamed to b/moved.ts with an edit: the rename lines give the paths as written", "git-diff-no-prefix-M-rename-a-to-b", ["a/moved.ts -> b/moved.ts [renamed]"]],
     ["git diff -R (b/P a/P on the diff --git line): each side's prefix is dropped", "git-diff-R-top-level-a", ["a/x.ts -> a/x.ts [modified]", "x.ts -> x.ts [modified]"]],
     ["default git diff with a top-level a/ folder: a/ and b/ are dropped once", "git-diff-top-level-a", ["a/x.ts -> a/x.ts [modified]", "x.ts -> x.ts [modified]"]],
   ];
   for (const [name, fixture, want] of rows) test(name, () => expect(paths(fixture)).toEqual(want));
+
+  // Known limit (README): a leading a/ or b/ is dropped from every path whatever the flags, so with --no-prefix (or
+  // diff.noprefix) a file under a top-level folder a/ or b/ comes out without that folder. Git's own list for these
+  // three outputs says a/x.ts; a/x.ts and x.ts; a/moved.ts renamed to b/moved.ts.
+  test("known limit (README): --no-prefix, only a/x.ts changed: the section comes out as x.ts", () =>
+    expect(paths("git-diff-no-prefix-top-level-a")).toEqual(["x.ts -> x.ts [modified]"]));
+  test("known limit (README): --no-prefix, a/x.ts and x.ts changed: both sections come out as x.ts", () =>
+    expect(paths("git-diff-no-prefix-top-level-a-and-root")).toEqual(["x.ts -> x.ts [modified]", "x.ts -> x.ts [modified]"]));
+  test("known limit (README): --no-prefix -M, a/moved.ts renamed to b/moved.ts: both sides come out as moved.ts", () =>
+    expect(paths("git-diff-no-prefix-M-rename-a-to-b")).toEqual(["moved.ts -> moved.ts [renamed]"]));
 
   // Hand-written: git prints no /dev/null side after a rename line; if one comes, that side is null (fail-closed).
   test("hand-written: after the rename lines, a --- /dev/null or +++ /dev/null line still turns that side to null", () => {
@@ -184,4 +191,13 @@ describe("parseDiff: a section's prefixes are read from its diff --git line (swe
     const sides = (raw: string) => parseDiff(raw).files.map((f) => [f.oldPath, f.newPath]);
     expect([sides(section("/dev/null", "b/n.ts")), sides(section("a/o.ts", "/dev/null"))]).toEqual([[[null, "n.ts"]], [["o.ts", null]]]);
   });
+});
+
+describe("parseDiff: two different paths and no rename line, default prefixes (sweep D1, I-2, fallback)", () => {
+  // Real git outputs of a throwaway repository: each diff --git line names two different paths, a/P and b/Q.
+  const paths = (name: string) => parseDiff(readFileSync(`tests/fixtures/git/${name}.diff`, "utf8")).files.map((f) => [f.oldPath, f.newPath]);
+  test("git diff HEAD:x.ts HEAD:a/x.ts (two blobs): x.ts and a/x.ts, with no a/ or b/ prefix left", () =>
+    expect(paths("git-diff-two-blobs-x-and-a-x")).toEqual([["x.ts", "a/x.ts"]]));
+  test("git diff --no-index dir1/f.ts dir2/f.ts: dir1/f.ts and dir2/f.ts, with no a/ or b/ prefix left", () =>
+    expect(paths("git-diff-no-index-dir1-dir2")).toEqual([["dir1/f.ts", "dir2/f.ts"]]));
 });

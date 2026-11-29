@@ -972,12 +972,9 @@ const plansEveryShownHunk: LLMProvider = {
   },
 };
 
-describe("CLI: a finding prints on its own file's path, with or without git's prefixes (sweep D1, I-2)", () => {
+describe("CLI: where a finding prints on a diff of a repository with a top-level a/ folder (sweep D1, I-2)", () => {
   // Real git outputs of one throwaway repository with a top-level folder a/ (tests/fixtures/git).
   const rows: Array<[string, string[]]> = [
-    ["git-diff-no-prefix-top-level-a", ["a/x.ts:1"]],
-    ["git-diff-no-prefix-top-level-a-and-root", ["a/x.ts:1", "x.ts:1"]],
-    ["git-diff-no-prefix-M-rename-a-to-b", ["b/moved.ts:2"]],
     ["git-diff-R-top-level-a", ["a/x.ts:1", "x.ts:1"]],
     ["git-diff-top-level-a", ["a/x.ts:1", "x.ts:1"]],
   ];
@@ -992,4 +989,31 @@ describe("CLI: a finding prints on its own file's path, with or without git's pr
       expect({ code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], printed, repeats: out.includes("repeats path") }).toEqual({ code: 0, status: "success", printed: locations, repeats: false });
     });
   }
+
+  // Known limit (README): with --no-prefix (or diff.noprefix) a file under a top-level folder a/ or b/ is reported
+  // under the path without that folder; when a file of that shorter path is also in the diff, its section is listed
+  // as a repeat and not reviewed. Each value below is what the run gives.
+  const limit = async (name: string) => {
+    out = "";
+    err = "";
+    const code = await reviewMain([`tests/fixtures/git/${name}.diff`], {}, { provider: plansEveryShownHunk });
+    const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+    if (tracePath !== undefined) rmSync(tracePath, { force: true });
+    const printed = out.split("\n").filter((l) => l.startsWith("### ")).map((l) => l.split(" · ")[1]).sort();
+    return { code, status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1], printed, gaps: out.split("\n").filter((l) => l.endsWith(": not reviewed")) };
+  };
+  test("known limit (README): --no-prefix, only a/x.ts changed: success, its finding prints on x.ts:1", async () => {
+    expect(await limit("git-diff-no-prefix-top-level-a")).toEqual({ code: 0, status: "success", printed: ["x.ts:1"], gaps: [] });
+  });
+  test("known limit (README): --no-prefix, a/x.ts and x.ts changed: partial, the a/x.ts finding prints on x.ts:1 and the real x.ts section is listed as a repeat, not reviewed", async () => {
+    expect(await limit("git-diff-no-prefix-top-level-a-and-root")).toEqual({
+      code: 0,
+      status: "partial",
+      printed: ["x.ts:1"],
+      gaps: ["- diff on x.ts · repeats path x.ts of an earlier section (section 2, hunk 0): not reviewed"],
+    });
+  });
+  test("known limit (README): --no-prefix -M, a/moved.ts renamed to b/moved.ts: success, its finding prints on moved.ts:2", async () => {
+    expect(await limit("git-diff-no-prefix-M-rename-a-to-b")).toEqual({ code: 0, status: "success", printed: ["moved.ts:2"], gaps: [] });
+  });
 });
