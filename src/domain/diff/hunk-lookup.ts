@@ -9,7 +9,7 @@ export interface ReviewableHunk {
 
 /**
  * A parsed hunk no reviewer is given, named by its section (1-based) and its index in that section; or a binary
- * section with no hunk (index 0); or text outside every section that was not read (section 0).
+ * section with no hunk (index 0); or text that the parser placed in no hunk (section 0).
  */
 export interface DiffGap {
   readonly section: number;
