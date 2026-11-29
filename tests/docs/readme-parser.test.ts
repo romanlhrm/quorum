@@ -202,6 +202,15 @@ describe("README: a finding that cites only lines outside its hunk (round B14, D
       line: ['- finding (security) on partial.ts · finding rejected: "t" cites lines 900-900, outside hunk 0'],
     });
   });
+  test("a deleted file's hunk has no new line: its finding is rejected, listed as `finding rejected`, and the run is partial; the modified file beside it is reported (C14d-m-6)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-deleted-file.diff", "utf8"));
+    expect({ code: r.code, status: r.status, printed: printedLocations(), line: out.split("\n").filter((l) => l.includes("finding rejected")) }).toEqual({
+      code: 0,
+      status: "partial",
+      printed: ["keep.ts:1"],
+      line: ['- finding (security) on gone.ts · finding rejected: "t" cites lines 1-1, outside hunk 0'],
+    });
+  });
   test("a finding that starts in the hunk and runs past it is cut to the hunk, not rejected: success", async () => {
     const provider = scripted();
     const spanning: LLMProvider = { complete: (req, schema) => (req.role === "reviewer" ? provider.complete({ ...req, role: "reviewer" }, schema).then((r) => ({ ...r, parsed: schema.parse({ findings: [{ lineStart: 1, lineEnd: 900, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }) })) : provider.complete(req, schema)) };
@@ -228,6 +237,25 @@ describe("README: a planner that leaves out one hunk of several (round B14, D1-m
       code: 0,
       status: "success",
       line: "**Status:** success · **Files:** 1 · **Hunks:** 2 · Reviewed 1 of 1 planned tasks",
+      gaps: false,
+      printed: ["x.ts:1"],
+    });
+    expect(out).not.toMatch(/\b20\b/);
+  });
+  test("two concerns on one of two hunks: each concern is a task, so the status line reads 2 of 2 planned tasks while the second hunk has none (C14d-m-3)", async () => {
+    const base = scripted();
+    const twoConcernsOnFirst: LLMProvider = {
+      complete: (req, schema) => {
+        if (req.role !== "planner") return base.complete(req, schema);
+        const parsed = { items: [{ file: "x.ts", hunkIndex: 0, concerns: ["security", "correctness"], reason: "x" }] };
+        return Promise.resolve({ parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" });
+      },
+    };
+    const r = await run(twoHunks, twoConcernsOnFirst);
+    expect({ code: r.code, status: r.status, line: out.split("\n").find((l) => l.startsWith("**Status:**")), gaps: out.includes("Coverage gaps"), printed: [...new Set(printedLocations())] }).toEqual({
+      code: 0,
+      status: "success",
+      line: "**Status:** success · **Files:** 1 · **Hunks:** 2 · Reviewed 2 of 2 planned tasks",
       gaps: false,
       printed: ["x.ts:1"],
     });
