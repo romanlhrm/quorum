@@ -1,0 +1,99 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { main as reviewMain } from "../../src/cli/review.ts";
+import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
+
+// Round B14, part b: the runs behind the README's parser sentences. Each input is real git (or GNU diff) output, or a
+// hand-edited diff said so in its name, built in test source; a sentence's pin in tests/docs/readme.test.ts quotes it.
+
+let dir: string;
+let out: string;
+let err: string;
+let realOut: typeof process.stdout.write;
+let realErr: typeof process.stderr.write;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "quorum-readme-parser-"));
+  out = "";
+  err = "";
+  realOut = process.stdout.write;
+  realErr = process.stderr.write;
+  process.stdout.write = ((s: string | Uint8Array) => ((out += String(s)), true)) as typeof process.stdout.write;
+  process.stderr.write = ((s: string | Uint8Array) => ((err += String(s)), true)) as typeof process.stderr.write;
+});
+
+afterEach(() => {
+  process.stdout.write = realOut;
+  process.stderr.write = realErr;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The planner plans every block it is shown for security; each reviewer flags its window's first new line; verifiers uphold. */
+const plansEveryShownHunk: LLMProvider = {
+  async complete(req, schema) {
+    const blocks = [...req.user.matchAll(/^### file="(.*)" hunkIndex=(\d+)$/gm)].map((m) => ({ file: m[1]!, hunkIndex: Number(m[2]), concerns: ["security"], reason: "x" }));
+    const line = Number(/^\s*(\d+) [+ ] /m.exec(req.user)?.[1] ?? 1);
+    const parsed =
+      req.role === "planner"
+        ? { items: blocks }
+        : req.role === "reviewer"
+          ? { findings: [{ lineStart: line, lineEnd: line, severity: "high", title: "t", rationale: "r", suggestedFix: null, confidence: 0.9 }] }
+          : { outcome: "upheld", confidence: 0.9, reasoning: "r" };
+    return { parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" };
+  },
+};
+
+/** Run the review entry point on diff text under that planner: the exit code, the status, the counts and the gap lines. */
+async function run(text: string) {
+  out = "";
+  err = "";
+  const path = join(dir, "in.diff");
+  writeFileSync(path, text);
+  const code = await reviewMain([path], {}, { provider: plansEveryShownHunk });
+  const tracePath = /trace written to (\S+)/.exec(err)?.[1];
+  if (tracePath !== undefined) rmSync(tracePath, { force: true });
+  const gaps = out.split("\n").filter((l) => l.endsWith(": not reviewed"));
+  return {
+    code,
+    status: /\*\*Status:\*\* (\w+)/.exec(out)?.[1],
+    hunks: Number(/\*\*Hunks:\*\* (\d+)/.exec(out)?.[1]),
+    outside: gaps.flatMap((g) => /(\d+) line\(s\) outside every hunk were not read, first at input line (\d+)/.exec(g)?.slice(1).map(Number) ?? []),
+    gaps,
+  };
+}
+
+const HEAD = "diff --git a/x.ts b/x.ts\nindex 1111111..2222222 100644\n--- a/x.ts\n+++ b/x.ts\n";
+
+describe("README: a gap's count can be too low (round B14, I-B12-2 + I-B12-3)", () => {
+  // GNU `diff -u old.sql new.sql` of a file that loses a `--` line and a `- ` line (real output, the two timestamps replaced).
+  const gnuDiffU =
+    "--- old.sql\t2026-01-01 00:00:00.000000000 +0000\n+++ new.sql\t2026-01-01 00:00:00.000000000 +0000\n@@ -1,4 +1,2 @@\n select 1;\n---\n-- \n select 2;\n";
+  test("GNU diff -u of a file that loses `--` and `- ` lines: failed, exit 1, no hunk; 3 lines counted (the two file lines and `@@`), the removed `---` and `-- ` lines not among them", async () => {
+    expect(await run(gnuDiffU)).toEqual({ code: 1, status: "failed", hunks: 0, outside: [3, 1], gaps: ["- diff · 3 line(s) outside every hunk were not read, first at input line 1: not reviewed"] });
+  });
+
+  // `git diff` of two SQL files, hunk headers whose function text holds a lone carriage return (real git output; the
+  // `--- old note` and `+++ more` lines and the bare `---` are removed or added lines that print like separators).
+  const loneCrOnly =
+    "diff --git a/only.sql b/only.sql\nindex ed993ed..4e424f5 100644\n--- a/only.sql\n+++ b/only.sql\n@@ -5,9 +5,9 @@ CREATE FUNCTION f()\rBEGIN\n   select a3;\n   select a4;\n   select a5;\n--- old note\n---\n-+ plus text\n+-- new note\n+-\n+++ more\n   select 9;\n   select b0;\n   select b1;\n";
+  const loneCrSecond =
+    "diff --git a/two.sql b/two.sql\nindex 0e46f7a..2389944 100644\n--- a/two.sql\n+++ b/two.sql\n@@ -1,4 +1,4 @@\n-  select first;\n+  select FIRST;\n   select c0;\n   select c1;\n   select c2;\n@@ -14,8 +14,7 @@ CREATE FUNCTION g()\rBEGIN\n   select d3;\n   select d4;\n   select d5;\n---\n-- \n+x\n   select 8;\n   select e0;\n   select e1;\n";
+  test("a lone CR in a hunk header's function text, one hunk: failed, exit 1, nothing reviewed; 4 lines counted, the `--- old note` and `+++ more` lines and the bare `---` not among them", async () => {
+    expect(await run(loneCrOnly)).toEqual({ code: 1, status: "failed", hunks: 0, outside: [4, 5], gaps: ["- diff · 4 line(s) outside every hunk were not read, first at input line 5: not reviewed"] });
+  });
+  test("a lone CR in the second hunk's header: partial, exit 0, the first hunk reviewed; 2 lines counted (the header and `+x`), the bare `---` and `-- ` not among them", async () => {
+    expect(await run(loneCrSecond)).toEqual({ code: 0, status: "partial", hunks: 1, outside: [2, 11], gaps: ["- diff · 2 line(s) outside every hunk were not read, first at input line 11: not reviewed"] });
+  });
+
+  // Hand-edited (not git output): a blank line after the counts, then `---`, `-- `, `+d`, `-e`.
+  test("a hand-edited hunk with `---`, `-- `, `+d`, `-e` behind a blank line after its counts: partial, 2 lines counted (`+d`, `-e`), the two separator-like lines not", async () => {
+    const r = await run(HEAD + "@@ -1 +1 @@\n-a\n+b\n\n---\n-- \n+d\n-e\n");
+    expect(r).toEqual({ code: 0, status: "partial", hunks: 1, outside: [2, 11], gaps: ["- diff · 2 line(s) outside every hunk were not read, first at input line 11: not reviewed"] });
+  });
+  test("past a hunk's counts, `--- x` and `+++ y` are counted: the exception is for a section whose first hunk header was not read", async () => {
+    const r = await run(HEAD + "@@ -1 +1 @@\n-a\n+b\n\n--- x\n+++ y\n+d\n");
+    expect({ status: r.status, outside: r.outside }).toEqual({ status: "partial", outside: [3, 9] });
+  });
+});
