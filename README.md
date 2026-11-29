@@ -18,7 +18,7 @@ It implements one pattern (planner, reviewers, verifier) and puts the work into 
 2. **Handles failure per node.** Each reviewer and verifier node ends as `success` or `failed`. Schema-validation errors are retried, refusals are handled, and a dead reviewer shows up in the report as a coverage gap instead of crashing the run.
 3. **Scores the pipeline step by step.** The eval reports precision and recall for the reviewers after the same-lens dedupe, then with the isolated verifier, then with the keep rule, plus a keep-threshold sensitivity sweep. On the committed data the verifier refutes nothing, so the only change in the scoreboard comes from the keep rule (see The eval).
 4. **Types every boundary.** Zod schemas are the single source of truth. The Anthropic `json_schema` is derived from them, and checks JSON Schema can't express (such as `lineStart ≤ lineEnd`) feed the retry loop.
-5. **Traces every node.** Each node writes a JSONL record with latency, status and parents. A node that calls a model also records the model and its token counts.
+5. **Traces every node.** Each node writes a JSONL record with latency, status and parents. A node that calls a model and gets an answer also records the model and its token counts; the record of a node that fails holds neither.
 6. **Builds the review tasks from the diff.** The planner chooses and scopes concerns per hunk, so the number of nodes depends on the diff. Every reviewer and verifier node is created with no parents, so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.
 
 ## Quickstart (offline, no key)

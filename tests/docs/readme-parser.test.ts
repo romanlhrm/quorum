@@ -272,3 +272,32 @@ describe("README: the options of git diff the parser reads, and the limit with n
     expect({ status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ status: "partial", printed: ["x.ts:1"], gaps: ["- diff on x.ts · repeats path x.ts of an earlier section (section 2, hunk 0): not reviewed"] });
   });
 });
+
+describe("README: the trace record of a failed node (round B14, BI5-B3)", () => {
+  test("a reviewer that throws: its record has status failed, no model, no token counts; the nodes that answered record both", async () => {
+    let reviewers = 0;
+    const base = scripted();
+    const provider: LLMProvider = {
+      complete(req, schema) {
+        if (req.role === "reviewer" && reviewers++ === 0) throw new Error("down");
+        if (req.role === "planner") {
+          const parsed = { items: [{ file: "f.ts", hunkIndex: 0, concerns: ["security", "correctness"], reason: "x" }] };
+          return Promise.resolve({ parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" });
+        }
+        return base.complete(req, schema);
+      },
+    };
+    const path = join(dir, "in.diff");
+    writeFileSync(path, "diff --git a/f.ts b/f.ts\n--- a/f.ts\n+++ b/f.ts\n@@ -0,0 +1,1 @@\n+const a = 1;\n");
+    const code = await reviewMain([path], {}, { provider });
+    const tracePath = /trace written to (\S+)/.exec(err)?.[1]!;
+    const records = readFileSync(tracePath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string; status: string; model: string | null; tokens: unknown });
+    rmSync(tracePath, { force: true });
+    expect(code).toBe(0);
+    expect(records.filter((r) => r.type === "reviewer").map((r) => ({ status: r.status, model: r.model, tokens: r.tokens }))).toEqual([
+      { status: "failed", model: null, tokens: null },
+      { status: "success", model: "m", tokens: { input: 1, output: 1 } },
+    ]);
+    expect(records.filter((r) => r.type !== "reviewer" && r.type !== "aggregator").every((r) => r.model === "m" && r.tokens !== null)).toBe(true);
+  });
+});
