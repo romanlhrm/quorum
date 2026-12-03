@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import { reviewableHunks } from "../../src/domain/diff/hunk-lookup.ts";
+import { renderHunkWindow } from "../../src/domain/diff/render-hunk.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
 
 // Round B14, part b: the runs behind the README's parser sentences. Each input is real git (or GNU diff) output, or a
@@ -446,7 +447,7 @@ describe("README: the trace record of a failed node (round B14, BI5-B3)", () => 
 
 describe("README: the `-- ` line that ends a format-patch mail is read as a removed line of the hunk it follows (round B16, B16-3)", () => {
   test("format-patch-nonascii-subject: the only hunk's last line is a removed line with content `- `; format-patch-no-body-binary: no file has a hunk and the gaps are the four binary ones", () => {
-    expect(readFileSync("README.md", "utf8")).toContain("The `-- ` line that ends a `git format-patch` mail is such a line when it follows a hunk: it is read as one more removed line of that hunk.");
+    expect(readFileSync("README.md", "utf8")).toContain("The `-- ` line that ends a `git format-patch` mail is such a line when it comes directly after a hunk's last line: it is then read as one more removed line of that hunk, not as a separator, and the reviewer of that hunk is sent one line that is not in the change. `git format-patch --no-signature` prints no such line.");
     const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"));
     expect(d.files.length).toBe(1);
     expect(d.files[0]!.hunks.length).toBe(1);
@@ -455,6 +456,25 @@ describe("README: the `-- ` line that ends a format-patch mail is read as a remo
     const b = parseDiff(readFileSync("tests/fixtures/git/format-patch-no-body-binary.diff", "utf8"));
     expect(b.files.map((f) => f.hunks.length)).toEqual([0, 0, 0, 0]);
     expect(reviewableHunks(b).gaps.map((g) => g.reason)).toEqual([1, 2, 3, 4].map((n) => `binary file (section ${n}): not reviewed`));
+  });
+
+  test("the reviewer of that hunk is sent the line: its window ends with `   · - - `", () => {
+    const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"));
+    const file = d.files[0]!;
+    expect(renderHunkWindow(file.newPath ?? "",file.hunks[0]!).split("\n").at(-1)).toBe("   · - - ");
+  });
+
+  test("format-patch-no-signature: no line equals `-- `, one file, one hunk ending on an added line, header counts met, no gap", () => {
+    const text = readFileSync("tests/fixtures/git/format-patch-no-signature.diff", "utf8");
+    expect(text.split("\n").filter((l) => l === "-- ")).toEqual([]);
+    const d = parseDiff(text);
+    expect(d.files.length).toBe(1);
+    expect(d.files[0]!.hunks.length).toBe(1);
+    const h = d.files[0]!.hunks[0]!;
+    const last = h.lines.at(-1)!;
+    expect({ kind: last.kind, content: last.content }).toEqual({ kind: "add", content: "z" });
+    expect(h.matchesHeader).toBe(true);
+    expect(reviewableHunks(d).gaps).toEqual([]);
   });
 });
 
