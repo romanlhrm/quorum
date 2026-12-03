@@ -338,7 +338,7 @@ describe("README: the options of git diff the parser reads, and the limit with n
     const r = await run(readFileSync("tests/fixtures/git/git-diff-binary-name-with-space.diff", "utf8"));
     expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ code: 0, status: "partial", printed: ["x.ts:1"], gaps: ["- diff · binary file (section 1): not reviewed"] });
   });
-  test("with diff.mnemonicPrefix (git diff HEAD): a binary that is not a rename is listed with no path, a binary rename without the prefix w/ and the folder it had, the text file with w/ (B15 part d, C15d-N-I-1)", async () => {
+  test("with diff.mnemonicPrefix (git diff HEAD): a binary that is not a rename is listed with no path, a binary rename without the prefix w/, the text file with w/ (B15 part d, C15d-N-I-1)", async () => {
     const r = await run(readFileSync("tests/fixtures/git/git-diff-mnemonic-prefix-binary.diff", "utf8"));
     expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({
       code: 0,
@@ -385,7 +385,7 @@ describe("README: the path a file with hunks is reported under, over every commi
   };
   const ruled = (s: Section): string | null => side(s.plus) ?? side(s.minus);
 
-  test("each section with hunks is reported under the path on its +++ line (--- when +++ is /dev/null), trimmed, a leading a/ or b/ dropped unless quoted; the cases the README names all occur", () => {
+  test("each section with hunks is reported under the path on its +++ line (--- when +++ is /dev/null), trimmed, a leading a/ or b/ dropped unless quoted; each form occurs in the fixtures", () => {
     const seen = { quoted: 0, deleted: 0, otherPrefix: 0, noPrefix: 0, sections: 0 };
     const wrong: string[] = [];
     for (const name of readdirSync("tests/fixtures/git").filter((n) => n.endsWith(".diff"))) {
