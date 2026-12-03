@@ -89,6 +89,8 @@ planner: claude-opus-4-8 · reviewer: claude-sonnet-4-6 · verifier: claude-opus
 
 The planner chose security and correctness for this hunk. Both reviewers flagged the injection, which gives it two votes; the report shows it once. The trace holds one planner, two reviewers, three verifiers and one aggregator. The aggregator makes no model call, so its record has no model or token count. The cost line prices the token counts stored in the fixtures. Every reviewer fixture stores 3 input tokens, so it is not a real cost. In replay the report's latency is read from a counter clock, so it counts clock ticks, not time.
 
+The `_Kept by` line names what kept a finding. A finding the verifier refuted is dropped, and so is one it upheld with a confidence below 0.6. One it upheld at 0.6 or more (`verifier`) is kept only with a second signal: two or more votes (`votes>=2`), or a severity of critical or high (`high-severity`). A finding the verifier failed on is kept and marked unverified (`unverified-fallback`). Here the injection has both signals and the null dereference has only its severity. Limitations says how votes are counted.
+
 ## Architecture: ports and adapters
 
 The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK lives in an adapter, and the domain does no filesystem IO: adapters and the two CLI entry points do. An architecture test scans the text of the `.ts` files under `src/domain` and fails on a plainly written import of anything but `zod` or another domain file, on a plainly written `import()` or `require()` call, and on the name `Bun`. It is a text scan made to catch a slip: an import written to get past it (for example with a comment inside the statement, or a path that holds a space) is not caught.

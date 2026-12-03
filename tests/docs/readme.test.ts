@@ -6,6 +6,9 @@ import { TIERS } from "../../src/adapters/llm/tier-config.ts";
 import { loadCases, main as evalMain, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
+import { decideKeep } from "../../src/domain/agents/decide-keep.ts";
+import type { RawFinding } from "../../src/domain/schemas/finding.ts";
+import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import { runReview } from "../../src/domain/orchestrator.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
@@ -319,6 +322,46 @@ describe("README exit codes (C6-I1)", () => {
       expect(text).toContain(sentence);
     }
     expect(text).not.toContain("A planner that selects nothing is a `success`");
+  });
+});
+
+describe("README: the keep rule next to the demo", () => {
+  test("the README states the threshold, the vote floor and the three keptBy names the shipped settings produce", () => {
+    const text = readFileSync(README, "utf8");
+    const t = DEFAULT_KEEP.confidenceThreshold;
+    for (const s of [
+      `a confidence below ${t}`,
+      `upheld at ${t} or more`,
+      `\`votes>=${DEFAULT_KEEP.voteFloor}\``,
+      "`verifier`",
+      "`high-severity`",
+      "`unverified-fallback`",
+    ]) {
+      expect(text).toContain(s);
+    }
+  });
+
+  test("decideKeep at DEFAULT_KEEP gives the nine rows the paragraph describes", () => {
+    const f = (severity: RawFinding["severity"]): RawFinding => ({
+      id: "f1", concern: "correctness", file: "a.ts", lineStart: 10, lineEnd: 12, severity,
+      title: "t", rationale: "r", suggestedFix: null, reviewerConfidence: 0.7, hunkIndex: 0,
+    });
+    const v = (outcome: VerifierVerdict["outcome"], verifierConfidence: number, unverified = false): VerifierVerdict => ({
+      findingId: "f1", outcome, verifierConfidence, reasoning: "x", unverified,
+    });
+    const row = (verdict: VerifierVerdict, severity: RawFinding["severity"], votes: number) => {
+      const d = decideKeep(verdict, f(severity), votes, DEFAULT_KEEP);
+      return { keep: d.keep, keptBy: d.keptBy, droppedBy: d.droppedBy };
+    };
+    expect(row(v("refuted", 0, true), "low", 1)).toEqual({ keep: true, keptBy: ["unverified-fallback"], droppedBy: null });
+    expect(row(v("refuted", 0.99), "critical", 3)).toEqual({ keep: false, keptBy: [], droppedBy: "refuted" });
+    expect(row(v("upheld", 0.59), "critical", 3)).toEqual({ keep: false, keptBy: [], droppedBy: "low-confidence" });
+    expect(row(v("upheld", 0.6), "low", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
+    expect(row(v("upheld", 0.6), "medium", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
+    expect(row(v("upheld", 0.6), "low", 2)).toEqual({ keep: true, keptBy: ["verifier", "votes>=2"], droppedBy: null });
+    expect(row(v("upheld", 0.6), "high", 1)).toEqual({ keep: true, keptBy: ["verifier", "high-severity"], droppedBy: null });
+    expect(row(v("upheld", 0.6), "critical", 1)).toEqual({ keep: true, keptBy: ["verifier", "high-severity"], droppedBy: null });
+    expect(row(v("upheld", 0.6), "critical", 2)).toEqual({ keep: true, keptBy: ["verifier", "votes>=2", "high-severity"], droppedBy: null });
   });
 });
 
