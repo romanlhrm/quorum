@@ -444,6 +444,20 @@ describe("README: the trace record of a failed node (round B14, BI5-B3)", () => 
   });
 });
 
+describe("README: the `-- ` line that ends a format-patch mail is read as a removed line of the hunk it follows (round B16, B16-3)", () => {
+  test("format-patch-nonascii-subject: the only hunk's last line is a removed line with content `- `; format-patch-no-body-binary: no file has a hunk and the gaps are the four binary ones", () => {
+    expect(readFileSync("README.md", "utf8")).toContain("The `-- ` line that ends a `git format-patch` mail is such a line when it follows a hunk: it is read as one more removed line of that hunk.");
+    const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"));
+    expect(d.files.length).toBe(1);
+    expect(d.files[0]!.hunks.length).toBe(1);
+    const last = d.files[0]!.hunks[0]!.lines.at(-1)!;
+    expect({ kind: last.kind, content: last.content }).toEqual({ kind: "del", content: "- " });
+    const b = parseDiff(readFileSync("tests/fixtures/git/format-patch-no-body-binary.diff", "utf8"));
+    expect(b.files.map((f) => f.hunks.length)).toEqual([0, 0, 0, 0]);
+    expect(reviewableHunks(b).gaps.map((g) => g.reason)).toEqual([1, 2, 3, 4].map((n) => `binary file (section ${n}): not reviewed`));
+  });
+});
+
 describe("real git output whose lines outside every hunk are forms on the parser's list (round B14, D1-I-3)", () => {
   for (const name of ["git-log-p-notes", "format-patch-nonascii-subject", "git-show-annotated-tag-empty-message"]) {
     test(`${name}: success, one hunk, no gap, the finding on f.ts:1`, async () => {
