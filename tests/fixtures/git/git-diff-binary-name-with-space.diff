@@ -1,0 +1,10 @@
+diff --git a/my file.bin b/my file.bin
+index e57fd5b..1427ac5 100644
+Binary files a/my file.bin and b/my file.bin differ
+diff --git a/x.ts b/x.ts
+index ad1d380..25dfdc4 100644
+--- a/x.ts
++++ b/x.ts
+@@ -1 +1 @@
+-export const x = 1;
++export const x = 2;

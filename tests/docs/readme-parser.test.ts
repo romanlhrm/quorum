@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main as reviewMain } from "../../src/cli/review.ts";
@@ -333,6 +333,85 @@ describe("README: the options of git diff the parser reads, and the limit with n
   test("with diff.mnemonicPrefix, git prints i/ and w/ and the path is reported with the prefix: w/x.ts (C14-O-5)", async () => {
     const r = await run(readFileSync("tests/fixtures/git/git-diff-mnemonic-prefix.diff", "utf8"));
     expect({ code: r.code, status: r.status, printed: printedLocations() }).toEqual({ code: 0, status: "success", printed: ["w/x.ts:1"] });
+  });
+  test("a binary whose unquoted name holds a space, default flags: listed with no path, the text file beside it reviewed (B15 part d, C15d-O-1)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-binary-name-with-space.diff", "utf8"));
+    expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({ code: 0, status: "partial", printed: ["x.ts:1"], gaps: ["- diff · binary file (section 1): not reviewed"] });
+  });
+  test("with diff.mnemonicPrefix (git diff HEAD): a binary that is not a rename is listed with no path, a binary rename without the prefix w/ and the folder it had, the text file with w/ (B15 part d, C15d-N-I-1)", async () => {
+    const r = await run(readFileSync("tests/fixtures/git/git-diff-mnemonic-prefix-binary.diff", "utf8"));
+    expect({ code: r.code, status: r.status, printed: printedLocations(), gaps: r.gaps }).toEqual({
+      code: 0,
+      status: "partial",
+      printed: ["w/x.ts:1"],
+      gaps: ["- diff · binary file (section 1): not reviewed", "- diff on rb2.bin · binary file (section 2): not reviewed"],
+    });
+  });
+});
+
+describe("README: the path a file with hunks is reported under, over every committed real git diff (round B15, part d)", () => {
+  // The rule as the README states it, computed from the raw text by code that shares nothing with the parser.
+  type Section = { head: string; minus: string | null; plus: string | null; hunks: number };
+  function sectionsOf(raw: string): Section[] {
+    const sections: Section[] = [];
+    let cur: Section | null = null;
+    let oldLeft = 0;
+    let newLeft = 0;
+    const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    for (const l of text.split("\n").map((x) => (x.endsWith("\r") ? x.slice(0, -1) : x))) {
+      if (oldLeft > 0 || newLeft > 0) {
+        if (l.startsWith("\\")) continue;
+        if (l.startsWith("-")) { oldLeft--; continue; }
+        if (l.startsWith("+")) { newLeft--; continue; }
+        if (l.startsWith(" ") || l === "") { oldLeft--; newLeft--; continue; }
+        oldLeft = newLeft = 0;
+      }
+      if (l.startsWith("diff --git ")) { cur = { head: l, minus: null, plus: null, hunks: 0 }; sections.push(cur); continue; }
+      if (cur === null) continue;
+      const m = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(l);
+      if (m) { cur.hunks++; oldLeft = m[1] === undefined ? 1 : Number(m[1]); newLeft = m[2] === undefined ? 1 : Number(m[2]); continue; }
+      if (cur.hunks === 0) {
+        if (l.startsWith("--- ")) cur.minus = l.slice(4);
+        else if (l.startsWith("+++ ")) cur.plus = l.slice(4);
+      }
+    }
+    return sections;
+  }
+  const side = (p: string | null): string | null => {
+    if (p === null) return null;
+    const t = p.trim();
+    if (t === "/dev/null") return null;
+    return t.startsWith("a/") || t.startsWith("b/") ? t.slice(2) : t;
+  };
+  const ruled = (s: Section): string | null => side(s.plus) ?? side(s.minus);
+
+  test("each section with hunks is reported under the path on its +++ line (--- when +++ is /dev/null), trimmed, a leading a/ or b/ dropped unless quoted; the cases the README names all occur", () => {
+    const seen = { quoted: 0, deleted: 0, otherPrefix: 0, noPrefix: 0, sections: 0 };
+    const wrong: string[] = [];
+    for (const name of readdirSync("tests/fixtures/git").filter((n) => n.endsWith(".diff"))) {
+      const raw = readFileSync(`tests/fixtures/git/${name}`, "utf8");
+      const d = parseDiff(raw);
+      const secs = sectionsOf(raw);
+      expect({ name, sections: d.files.length }).toEqual({ name, sections: secs.length });
+      secs.forEach((s, i) => {
+        const f = d.files[i]!;
+        if (s.hunks === 0 || f.hunks.length === 0) return;
+        seen.sections++;
+        const want = ruled(s);
+        if ((f.newPath ?? f.oldPath) !== want) wrong.push(`${name} section ${i + 1}: want ${JSON.stringify(want)} got ${JSON.stringify(f.newPath ?? f.oldPath)}`);
+        const halves = /^diff --git (\S+) (\S+)$/.exec(s.head);
+        if (want?.startsWith('"')) seen.quoted++;
+        if (side(s.plus) === null) seen.deleted++;
+        if (halves !== null && halves[1] === halves[2]) seen.noPrefix++;
+        else if (want !== null && halves !== null && !/^"?[ab]\//.test(halves[1]!) && !/^"?[ab]\//.test(halves[2]!)) seen.otherPrefix++;
+      });
+    }
+    expect(wrong).toEqual([]);
+    expect(seen.sections).toBeGreaterThan(20);
+    expect(seen.quoted).toBeGreaterThan(0);
+    expect(seen.deleted).toBeGreaterThan(0);
+    expect(seen.otherPrefix).toBeGreaterThan(0);
+    expect(seen.noPrefix).toBeGreaterThan(0);
   });
 });
 
