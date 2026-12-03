@@ -467,7 +467,7 @@ describe("README: the trace record of a failed node (round B14, BI5-B3)", () => 
 
 describe("README: the `-- ` line that ends a format-patch mail is read as a removed line of the hunk it follows (round B16, B16-3)", () => {
   test("format-patch-nonascii-subject: the only hunk's last line is a removed line with content `- `; format-patch-no-body-binary: no file has a hunk and the gaps are the four binary ones", () => {
-    expect(readFileSync("README.md", "utf8")).toContain("The `-- ` line that ends a `git format-patch` mail is such a line when it comes directly after a hunk's last line: it is then read as one more removed line of that hunk, not as a separator. With git's default signature, the hunk goes to the models with one line that is not in the change, and no gap is listed. `git format-patch --no-signature` prints no such line.");
+    expect(readFileSync("README.md", "utf8")).toContain("The `-- ` line that ends a `git format-patch` mail is such a line when it comes directly after a hunk's last line: it is then read as one more removed line of that hunk, not as a separator, so the hunk, where it is reviewed, goes to the models with a line that is not in the change. `git format-patch --no-signature` prints no such line.");
     const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"));
     expect(d.files.length).toBe(1);
     expect(d.files[0]!.hunks.length).toBe(1);
@@ -478,7 +478,7 @@ describe("README: the `-- ` line that ends a format-patch mail is read as a remo
     expect(reviewableHunks(b).gaps.map((g) => g.reason)).toEqual([1, 2, 3, 4].map((n) => `binary file (section ${n}): not reviewed`));
   });
 
-  test("the reviewer of that hunk is sent the line: its window ends with `   · - - `", () => {
+  test("the hunk's rendered text ends with the line `   · - - `", () => {
     const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"));
     const file = d.files[0]!;
     expect(renderHunkWindow(file.newPath ?? "", file.hunks[0]!).split("\n").at(-1)).toBe("   · - - ");
@@ -489,6 +489,7 @@ describe("README: the `-- ` line that ends a format-patch mail is read as a remo
     const recording: LLMProvider = { complete: (req, schema) => (seen.push({ role: req.role, user: req.user }), plansEveryShownHunk.complete(req, schema)) };
     const r = await run(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"), recording);
     expect(r.gaps).toEqual([]);
+    expect(r.status).toBe("success");
     for (const role of ["planner", "reviewer", "verifier"]) {
       const asked = seen.filter((s) => s.role === role);
       expect({ role, asked: asked.length > 0, holds: asked.every((s) => s.user.split("\n").includes("   · - - ")) }).toEqual({ role, asked: true, holds: true });

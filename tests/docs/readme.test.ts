@@ -374,6 +374,8 @@ describe("README: the keep rule next to the demo", () => {
     expect(text.split(votes).length - 1).toBe(2);
     expect(text).toContain(votes + " (Limitations has the rest of that rule).");
     expect(text).not.toContain("Limitations says how votes are counted.");
+    expect(text.split("\n").find((l) => l.startsWith("The `_Kept by` line names what kept a finding."))).toContain(votes);
+    expect(text).toContain("A finding the verifier refuted does not vote for another finding; one the verifier failed on does.");
   });
 
   test("decideKeep at DEFAULT_KEEP: the rows behind the paragraph", () => {
