@@ -1,6 +1,7 @@
 import { Glob } from "bun";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { dirname, posix } from "node:path";
 
 const domainFiles = [...new Glob("src/domain/**/*.ts").scanSync(".")];
 
@@ -241,9 +242,61 @@ describe("hexagonal boundary — the domain depends only inward", () => {
   });
 
   test("no domain file reaches out into adapters or render", () => {
-    const outward = /from\s+["'][^"']*\/(adapters|render|cli)\//;
-    for (const file of domainFiles) {
-      expect(readFileSync(file, "utf8")).not.toMatch(outward);
+    // A domain file has no import( and no require(, no Bun global, and every static specifier (after `from`, or a bare `import "x"`) is zod or a relative path that stays inside src/domain.
+    const SPEC = /(?:\bfrom\s*|\bimport\s*)(["'])([^"'\s]+)\1/g;
+    const DYNAMIC = /\bimport\s*\(|\brequire\s*\(/;
+    const BUN = /\bBun\b/;
+    const violations = (file: string, text: string): string[] => {
+      const out: string[] = [];
+      if (DYNAMIC.test(text)) out.push("dynamic import or require");
+      if (BUN.test(text)) out.push("Bun global");
+      for (const m of text.matchAll(SPEC)) {
+        const spec = m[2]!;
+        if (spec === "zod") continue;
+        if (!spec.startsWith(".")) { out.push(`outside specifier ${spec}`); continue; }
+        const resolved = posix.normalize(posix.join(dirname(file).replaceAll("\\", "/"), spec));
+        if (!resolved.startsWith("src/domain/")) out.push(`leaves the domain: ${spec}`);
+      }
+      return out;
+    };
+    const at = "src/domain/pipeline/x.ts";
+    for (const sample of [
+      'import { a } from "../../adapters/llm/make-provider.ts";',
+      'import "../../adapters/llm/make-provider.ts";',
+      "import '../../adapters/llm/make-provider.ts';",
+      'const m = await import("../../adapters/llm/make-provider.ts");',
+      'const m = require("../../adapters/llm/make-provider.ts");',
+      'export { a } from "../../render/markdown.ts";',
+      'export * from "../../cli/review.ts";',
+      'import type { A } from "../../adapters/a.ts";',
+      'import Anthropic from "@anthropic-ai/sdk";',
+      'import { readFileSync } from "node:fs";',
+      'import x from "fs-extra";',
+      'await Bun.write("out.txt", "x");',
+      'const f = Bun.file("x");',
+      "const m = await import(name);",
+      'import { a } from "../../../scripts/mutate.ts";',
+    ]) {
+      expect({ sample, caught: violations(at, sample).length > 0 }).toEqual({ sample, caught: true });
     }
+    for (const sample of [
+      'import { z } from "zod";',
+      "import { z } from 'zod';",
+      'import { a } from "./common.ts";',
+      'import type { Diff } from "../diff/diff.types.ts";',
+      'export { a } from "../schemas/finding.ts";',
+      "const important = true; // an import of meaning",
+      'const s = "adapters/";',
+      "const required = true;",
+    ]) {
+      expect({ sample, violations: violations(at, sample) }).toEqual({ sample, violations: [] });
+    }
+    let specifiers = 0;
+    for (const file of domainFiles) {
+      const text = readFileSync(file, "utf8");
+      specifiers += [...text.matchAll(SPEC)].length;
+      expect({ file, violations: violations(file.replaceAll("\\", "/"), text) }).toEqual({ file, violations: [] });
+    }
+    expect(specifiers).toBeGreaterThan(50);
   });
 });

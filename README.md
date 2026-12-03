@@ -87,7 +87,7 @@ The planner chose security and correctness for this hunk. Both reviewers flagged
 
 ## Architecture: ports and adapters
 
-The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK lives in an adapter, and the domain does no filesystem IO: adapters and the two CLI entry points do. An architecture test scans `src/domain/**` and fails if it imports the SDK, a Node IO builtin, or anything from `adapters/`.
+The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK lives in an adapter, and the domain does no filesystem IO: adapters and the two CLI entry points do. An architecture test scans `src/domain/**` and fails if a file there imports anything but `zod` and other domain files, in any import form (`from`, a bare `import`, `import()`, `require()`), or names the `Bun` global.
 
 ```
 src/
