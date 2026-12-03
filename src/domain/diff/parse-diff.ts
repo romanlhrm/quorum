@@ -19,7 +19,7 @@ const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Com
  * The one test for text outside every hunk: the line holds U+0000 (text that is not UTF-8, such as UTF-16 appended
  * by a shell redirect), looks like a hunk header, or, cut at each carriage return the trailing-CR strip left
  * (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header. Past those, a non-blank line
- * is unread unless it is a form on the parser's list (`BETWEEN`).
+ * is counted unless it is a form on the parser's list (`BETWEEN`).
  */
 function unreadShape(line: string): boolean {
   if (line.includes("\u0000") || line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece))) return true;

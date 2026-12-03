@@ -299,7 +299,7 @@ describe("parseDiff: the binary marker and the version line accept the lines the
       }
       random.push(s);
     }
-    // The generator reaches every leading digit and every part (a generator that loses its low bits would not).
+    // The generator reaches every leading digit and every part.
     expect([digits.size, partsUsed.size]).toEqual([10, parts.length]);
     const lines = [...fixed, ...random];
     const placedNow = new Set(Array.from(lines.keys()));
