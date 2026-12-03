@@ -25,7 +25,7 @@ export async function review(
   hunk: Hunk,
   provider: LLMProvider,
   opts: { maxTokens?: number } = {},
-): Promise<RawFinding[]> {
+): Promise<{ findings: RawFinding[]; rejected: Array<{ lineStart: number; lineEnd: number; title: string }> }> {
   const result = await provider.complete(
     {
       role: "reviewer",
@@ -36,7 +36,10 @@ export async function review(
     ReviewerOutput,
   );
 
-  return result.parsed.findings.map((f, i) => ({
+  // A finding must cite at least one line of the hunk it was raised on; a range that only partly leaves it is kept.
+  const inHunk = (f: { lineStart: number; lineEnd: number }) =>
+    hunk.lines.some((l) => l.newLineNo !== null && l.newLineNo >= f.lineStart && l.newLineNo <= f.lineEnd);
+  const all: RawFinding[] = result.parsed.findings.map((f, i) => ({
     id: `${task.id}#${i}`,
     concern: task.concern,
     file: task.file,
@@ -47,5 +50,14 @@ export async function review(
     rationale: f.rationale,
     suggestedFix: f.suggestedFix,
     reviewerConfidence: f.confidence,
+    hunkIndex: task.hunkIndex,
   }));
+  // A kept range is cut to the hunk's first and last new line, so it can neither merge with nor vote for another hunk's finding.
+  const newLines = hunk.lines.flatMap((l) => (l.newLineNo === null ? [] : [l.newLineNo]));
+  const first = newLines.reduce((a, b) => Math.min(a, b), Infinity);
+  const last = newLines.reduce((a, b) => Math.max(a, b), -Infinity);
+  return {
+    findings: all.filter(inHunk).map((f) => ({ ...f, lineStart: Math.max(f.lineStart, first), lineEnd: Math.min(f.lineEnd, last) })),
+    rejected: all.filter((f) => !inHunk(f)).map((f) => ({ lineStart: f.lineStart, lineEnd: f.lineEnd, title: f.title })),
+  };
 }

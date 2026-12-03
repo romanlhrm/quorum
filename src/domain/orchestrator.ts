@@ -8,12 +8,12 @@ import type { DagNode } from "./dag/dag.ts";
 import type { NodeStatus } from "./dag/node.ts";
 import { runScheduler } from "./dag/scheduler.ts";
 import type { Diff } from "./diff/diff.types.ts";
-import { hunkByIndex, hunkContainingNewLine } from "./diff/hunk-lookup.ts";
+import { hunkByIndex, reviewableHunks } from "./diff/hunk-lookup.ts";
 import type { Clock } from "./ports/clock.ts";
-import type { LLMProvider } from "./ports/llm-provider.ts";
+import { FatalProviderError, isFatal, type LLMProvider } from "./ports/llm-provider.ts";
 import type { Concern } from "./schemas/common.ts";
 import type { RawFinding } from "./schemas/finding.ts";
-import type { Cost, FailedNode } from "./schemas/report.ts";
+import type { Cost, Coverage, FailedNode } from "./schemas/report.ts";
 import type { ReviewReport } from "./schemas/report.ts";
 import type { ReviewTask } from "./schemas/review-plan.ts";
 import type { NodeType, TraceRecord, TraceStatus } from "./schemas/trace.ts";
@@ -64,7 +64,17 @@ function observe(provider: LLMProvider): { provider: LLMProvider; calls: CallMet
 }
 
 function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  try {
+    const m: unknown = e instanceof Error ? e.message : String(e);
+    return typeof m === "string" ? m : "unknown error";
+  } catch {
+    return "unknown error";
+  }
+}
+
+/** The fatal error this run ends with: built here from the provider's, its text read once through `errMsg`, so nothing after a catch touches the provider's own object. */
+function ownFatal(e: unknown): FatalProviderError {
+  return new FatalProviderError(errMsg(e));
 }
 
 /**
@@ -73,7 +83,8 @@ function errMsg(e: unknown): string {
  * count varies with the diff and one node's failure never stalls its siblings.
  * Failures degrade rather than crash: a dead planner yields an empty report, a
  * dead reviewer leaves a visible coverage gap, a dead verifier keeps its finding
- * flagged `unverified`. Emits one trace record per executed node.
+ * flagged `unverified`. Emits one trace record per executed node; a node that
+ * fails before its handler records anything writes none and is listed in the report.
  */
 export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOutcome> {
   const { provider, cfg, concurrency, runId, clock } = deps;
@@ -96,14 +107,35 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
     tiering[role] = meta.model;
   };
 
+  // 0. WHAT CAN BE REVIEWED: every parsed hunk is either shown to the planner or listed here.
+  const reviewable = reviewableHunks(diff);
+  for (const g of reviewable.gaps) {
+    failedNodes.push({ nodeId: `diff:${g.section}#${g.hunkIndex}`, type: "diff", concern: null, file: g.file, reason: g.reason });
+  }
+  if (reviewable.shown.length === 0) {
+    failedNodes.push({ nodeId: "diff", type: "diff", concern: null, file: null, reason: "no reviewable hunk in the diff; the planner was not called" });
+    return finish([], failedNodes, { runId, diffSummary, coverage: { plannedTasks: 0, reviewedTasks: 0 }, usage, tiering, cfg, runStart, clock, trace, record });
+  }
+
   // 1. PLAN -----------------------------------------------------------------
   const planObs = observe(provider);
   const planStart = clock.now();
   let tasks: ReviewTask[] = [];
   let plannerOk = true;
   try {
-    tasks = await plan(diff, planObs.provider);
+    const planned = await plan(diff, planObs.provider);
+    tasks = planned.tasks;
+    for (const r of planned.refused) {
+      failedNodes.push({
+        nodeId: `plan:${r.file}#${r.hunkIndex}`,
+        type: "plan-item",
+        concern: null,
+        file: r.file,
+        reason: `plan item refused: no hunk ${r.hunkIndex} in ${r.file}`,
+      });
+    }
   } catch (e) {
+    if (isFatal(e)) throw ownFatal(e);
     plannerOk = false;
     failedNodes.push({ nodeId: "planner", type: "planner", concern: null, file: null, reason: errMsg(e) });
   }
@@ -119,7 +151,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       meta: planMeta,
       status: plannerOk ? "success" : "failed",
       error: plannerOk ? null : (failedNodes.at(-1)?.reason ?? null),
-      inputSummary: `${diffSummary.hunks} hunk(s)`,
+      inputSummary: `${reviewable.shown.length} hunk(s)`,
       outputSummary: plannerOk ? `${tasks.length} task(s)` : "planning failed",
       start: planStart,
       end: clock.now(),
@@ -127,7 +159,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   );
 
   if (!plannerOk) {
-    return finish([], failedNodes, { runId, diffSummary, usage, tiering, cfg, runStart, clock, trace, record });
+    return finish([], failedNodes, { runId, diffSummary, coverage: { plannedTasks: 0, reviewedTasks: 0 }, usage, tiering, cfg, runStart, clock, trace, record });
   }
 
   // 2. REVIEW (parallel) ----------------------------------------------------
@@ -136,30 +168,50 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
   }
   const reviewerNodes: ReviewerNode[] = tasks.map((task) => ({ id: task.id, parents: [], status: "pending" as NodeStatus, task }));
   const findingsByNode = new Map<string, RawFinding[]>();
+  // The scheduler swallows a throw from exec, so a fatal error is kept here and rethrown after the phase.
+  let fatal: FatalProviderError | undefined;
+  let reviewedTasks = 0;
 
   await runScheduler(reviewerNodes, concurrency, async (node) => {
     const hunk = hunkByIndex(diff, node.task.file, node.task.hunkIndex);
     const obs = observe(provider);
     const start = clock.now();
-    if (!hunk) {
-      failedNodes.push({ nodeId: node.id, type: "reviewer", concern: node.task.concern, file: node.task.file, reason: "hunk not found" });
-      record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: undefined, status: "failed", error: "hunk not found", inputSummary: node.task.concern, outputSummary: "no hunk", start, end: clock.now() }));
-      return "failed";
-    }
     try {
-      const findings = await review(node.task, hunk, obs.provider);
+      if (!hunk) throw new Error("hunk not found"); // unreachable from plan(): every task names an enumerated hunk
+      const { findings, rejected } = await review(node.task, hunk, obs.provider);
       findingsByNode.set(node.id, findings);
+      for (const r of rejected) {
+        failedNodes.push({
+          nodeId: node.id,
+          type: "finding",
+          concern: node.task.concern,
+          file: node.task.file,
+          reason: `finding rejected: "${r.title}" cites lines ${r.lineStart}-${r.lineEnd}, outside hunk ${node.task.hunkIndex}`,
+        });
+      }
+      reviewedTasks += 1;
       account(obs.calls[0], "reviewer");
       record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.task.concern, outputSummary: `${findings.length} finding(s)`, start, end: clock.now() }));
       return "success";
     } catch (e) {
+      if (isFatal(e)) fatal ??= ownFatal(e);
       failedNodes.push({ nodeId: node.id, type: "reviewer", concern: node.task.concern, file: node.task.file, reason: errMsg(e) });
       record(traceFor({ nodeId: node.id, type: "reviewer", parentNodeIds: ["planner"], concern: node.task.concern, target: { file: node.task.file, hunkIndex: node.task.hunkIndex }, meta: obs.calls[0], status: "failed", error: errMsg(e), inputSummary: node.task.concern, outputSummary: "reviewer failed", start, end: clock.now() }));
       return "failed";
     }
   });
 
-  const deduped = dedupeWithinConcern([...findingsByNode.values()].flat());
+  if (fatal) throw fatal;
+
+  // A node the scheduler ended as anything but success, with no failure on record, is still a gap.
+  for (const n of reviewerNodes) {
+    if (n.status !== "success" && !failedNodes.some((f) => f.nodeId === n.id && f.type === "reviewer")) {
+      failedNodes.push({ nodeId: n.id, type: "reviewer", concern: n.task.concern, file: n.task.file, reason: "reviewer failed: no reason was recorded" });
+    }
+  }
+
+  // Task order, not completion order: the survivor and its merged rationale go into the verifier prompt, a hash input.
+  const deduped = dedupeWithinConcern(tasks.flatMap((t) => findingsByNode.get(t.id) ?? []));
 
   // 3. VERIFY (parallel) ----------------------------------------------------
   interface VerifierNode extends DagNode {
@@ -170,7 +222,7 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
 
   await runScheduler(verifierNodes, concurrency, async (node) => {
     const parent = node.finding.id.replace(/#\d+$/, "");
-    const hunk = hunkContainingNewLine(diff, node.finding.file, node.finding.lineStart);
+    const hunk = hunkByIndex(diff, node.finding.file, node.finding.hunkIndex);
     const obs = observe(provider);
     const start = clock.now();
     try {
@@ -178,9 +230,10 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
       const verdict = await verify(node.finding, hunk, obs.provider);
       verdictByFinding.set(node.finding.id, verdict);
       account(obs.calls[0], "verifier");
-      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: 0 }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.finding.title, outputSummary: verdict.outcome, start, end: clock.now() }));
+      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "success", error: null, inputSummary: node.finding.title, outputSummary: verdict.outcome, start, end: clock.now() }));
       return "success";
     } catch (e) {
+      if (isFatal(e)) fatal ??= ownFatal(e);
       verdictByFinding.set(node.finding.id, {
         findingId: node.finding.id,
         outcome: "upheld",
@@ -189,13 +242,23 @@ export async function runReview(diff: Diff, deps: ReviewDeps): Promise<ReviewOut
         unverified: true,
       });
       failedNodes.push({ nodeId: node.id, type: "verifier", concern: node.finding.concern, file: node.finding.file, reason: errMsg(e) });
-      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: 0 }, meta: obs.calls[0], status: "failed", error: errMsg(e), inputSummary: node.finding.title, outputSummary: "verifier failed (kept unverified)", start, end: clock.now() }));
+      record(traceFor({ nodeId: node.id, type: "verifier", parentNodeIds: [parent], concern: node.finding.concern, target: { file: node.finding.file, hunkIndex: node.finding.hunkIndex }, meta: obs.calls[0], status: "failed", error: errMsg(e), inputSummary: node.finding.title, outputSummary: "verifier failed (kept unverified)", start, end: clock.now() }));
       return "failed";
     }
   });
 
+  if (fatal) throw fatal;
+
+  // A verifier node with no verdict on record keeps its finding unverified and is listed, as a failed verifier is.
+  for (const n of verifierNodes) {
+    if (!verdictByFinding.has(n.finding.id)) {
+      verdictByFinding.set(n.finding.id, { findingId: n.finding.id, outcome: "upheld", verifierConfidence: 0, reasoning: "verifier failed; kept unverified: no reason was recorded", unverified: true });
+      failedNodes.push({ nodeId: n.id, type: "verifier", concern: n.finding.concern, file: n.finding.file, reason: "verifier failed: no reason was recorded" });
+    }
+  }
+
   const items = deduped.map((finding) => ({ finding, verdict: verdictByFinding.get(finding.id)! }));
-  return finish(items, failedNodes, { runId, diffSummary, usage, tiering, cfg, runStart, clock, trace, record });
+  return finish(items, failedNodes, { runId, diffSummary, coverage: { plannedTasks: tasks.length, reviewedTasks }, usage, tiering, cfg, runStart, clock, trace, record });
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -223,7 +286,6 @@ function traceFor(a: TraceArgs): Omit<TraceRecord, "runId"> {
     concern: a.concern,
     target: a.target,
     model: a.meta?.model ?? null,
-    effort: null,
     inputSummary: a.inputSummary,
     outputSummary: a.outputSummary,
     tokens: a.meta ? { input: a.meta.inputTokens, output: a.meta.outputTokens } : null,
@@ -240,6 +302,7 @@ function traceFor(a: TraceArgs): Omit<TraceRecord, "runId"> {
 interface FinishCtx {
   runId: string;
   diffSummary: { files: number; hunks: number };
+  coverage: Coverage;
   usage: CallMeta[];
   tiering: Record<string, string>;
   cfg: KeepConfig;
@@ -272,6 +335,7 @@ function finish(
     diffSummary: ctx.diffSummary,
     items,
     failedNodes,
+    coverage: ctx.coverage,
     cost: sumCost(ctx.usage),
     latencyMs: aggStart - ctx.runStart,
     tiering: ctx.tiering,
@@ -285,7 +349,7 @@ function finish(
       concern: null,
       target: null,
       meta: undefined,
-      status: report.runStatus === "partial" ? "partial" : "success",
+      status: report.runStatus,
       error: null,
       inputSummary: `${items.length} verified finding(s)`,
       outputSummary: `${report.findings.length} kept, ${report.droppedFindings.length} dropped`,

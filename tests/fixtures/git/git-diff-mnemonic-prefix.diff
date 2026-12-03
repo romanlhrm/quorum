@@ -1,0 +1,9 @@
+diff --git i/x.ts w/x.ts
+index 2cdcdb0..153f9eb 100644
+--- i/x.ts
++++ w/x.ts
+@@ -1,3 +1,3 @@
+ a1
+-a2
++A2
+ a3

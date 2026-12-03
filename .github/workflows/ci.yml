@@ -15,9 +15,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.0
       - run: bun install --frozen-lockfile
       - name: Typecheck (strict)
         run: bunx tsc --noEmit
       - name: Test (offline — no API key)
         run: bun test
+      - name: Eval (offline scoreboard from replay)
+        run: bun run eval
+      - name: Demo review (offline replay)
+        run: bun run review examples/demo.diff
+      - name: Mutation table
+        run: bun run mutate

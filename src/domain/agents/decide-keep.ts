@@ -1,5 +1,5 @@
 import type { RawFinding } from "../schemas/finding.ts";
-import type { VerifierVerdict } from "../schemas/verdict.ts";
+import type { DropReason, VerifierVerdict } from "../schemas/verdict.ts";
 
 export interface KeepConfig {
   /** Minimum verifier confidence for an upheld finding to survive. */
@@ -12,6 +12,8 @@ export interface KeepDecision {
   readonly keep: boolean;
   /** The signals that kept it (for the report's transparency), empty if dropped. */
   readonly keptBy: string[];
+  /** Why it was dropped, null when kept. */
+  readonly droppedBy: DropReason | null;
 }
 
 const HIGH_SEVERITY = new Set<RawFinding["severity"]>(["critical", "high"]);
@@ -33,9 +35,9 @@ export function decideKeep(
   reviewerVotes: number,
   cfg: KeepConfig,
 ): KeepDecision {
-  if (verdict.unverified) return { keep: true, keptBy: ["unverified-fallback"] };
-  if (verdict.outcome === "refuted") return { keep: false, keptBy: [] };
-  if (verdict.verifierConfidence < cfg.confidenceThreshold) return { keep: false, keptBy: [] };
+  if (verdict.unverified) return { keep: true, keptBy: ["unverified-fallback"], droppedBy: null };
+  if (verdict.outcome === "refuted") return { keep: false, keptBy: [], droppedBy: "refuted" };
+  if (verdict.verifierConfidence < cfg.confidenceThreshold) return { keep: false, keptBy: [], droppedBy: "low-confidence" };
 
   const keptBy = ["verifier"];
   const corroborated = reviewerVotes >= cfg.voteFloor;
@@ -43,5 +45,5 @@ export function decideKeep(
   if (corroborated) keptBy.push(`votes>=${cfg.voteFloor}`);
   if (highSeverity) keptBy.push("high-severity");
 
-  return corroborated || highSeverity ? { keep: true, keptBy } : { keep: false, keptBy: [] };
+  return corroborated || highSeverity ? { keep: true, keptBy, droppedBy: null } : { keep: false, keptBy: [], droppedBy: "keep-rule" };
 }

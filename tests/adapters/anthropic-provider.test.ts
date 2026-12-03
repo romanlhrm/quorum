@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { AnthropicProvider } from "../../src/adapters/llm/anthropic-provider.ts";
 import type { AnthropicCreateParams, AnthropicMessage, MessageCreator } from "../../src/adapters/llm/anthropic-provider.ts";
+import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import type { Clock } from "../../src/domain/ports/clock.ts";
 import type { LlmRequest } from "../../src/domain/ports/llm-provider.ts";
+import { ReviewerOutput } from "../../src/domain/schemas/finding.ts";
+import { PlannerOutput } from "../../src/domain/schemas/review-plan.ts";
+import { VerifierOutput } from "../../src/domain/schemas/verdict.ts";
 
 const schema = z.object({ answer: z.number() }).strict();
 const req: LlmRequest = { role: "planner", system: "S", user: "U", maxTokens: 2048 };
@@ -57,6 +61,51 @@ describe("AnthropicProvider", () => {
     expect(seen!.messages).toEqual([{ role: "user", content: "U" }]);
     expect(JSON.stringify(seen)).not.toContain("temperature");
   });
+
+  test("the first request it sends equals, field by field, the resolved request the fixtures are keyed on (BI3-B1)", async () => {
+    let seen: AnthropicCreateParams | undefined;
+    const create: MessageCreator = async (p) => {
+      seen ??= p;
+      return msg(JSON.stringify({ answer: 1 }));
+    };
+    await new AnthropicProvider(create, fakeClock()).complete(req, schema);
+    const { resolved } = resolveRequest(req, schema);
+    expect(seen!.model).toBe(resolved.model);
+    expect(seen!.output_config.effort).toBe(resolved.effort);
+    expect(seen!.max_tokens).toBe(resolved.maxTokens);
+    expect(seen!.system).toBe(resolved.system);
+    expect(seen!.messages).toEqual([{ role: "user", content: resolved.user }]);
+    expect(seen!.output_config.format.schema).toEqual(resolved.schemaJson);
+    expect(Object.keys(resolved.schemaJson)).toContain("required");
+  });
+
+  // C14d-I-3: the same comparison once per role, with the role's real schema and texts that have whitespace at both ends.
+  const perRole: Array<[LlmRequest["role"], z.ZodType, unknown]> = [
+    ["planner", PlannerOutput, { items: [] }],
+    ["reviewer", ReviewerOutput, { findings: [] }],
+    ["verifier", VerifierOutput, { outcome: "upheld", confidence: 0.5, reasoning: "r" }],
+  ];
+  for (const [role, roleSchema, answer] of perRole) {
+    test(`the first ${role} request it sends equals, field by field, the resolved request, with its real schema and whitespace at the edges of the texts (C14d-I-3)`, async () => {
+      const roleReq: LlmRequest = { role, system: " S\n", user: " U\n", maxTokens: 777 };
+      let seen: AnthropicCreateParams | undefined;
+      const create: MessageCreator = async (p) => {
+        seen ??= p;
+        return msg(JSON.stringify(answer));
+      };
+      await new AnthropicProvider(create, fakeClock()).complete(roleReq, roleSchema);
+      const { resolved } = resolveRequest(roleReq, roleSchema);
+      expect(seen!.model).toBe(resolved.model);
+      expect(seen!.output_config.effort).toBe(resolved.effort);
+      expect(seen!.max_tokens).toBe(resolved.maxTokens);
+      expect(seen!.system).toBe(" S\n");
+      expect(seen!.system).toBe(resolved.system);
+      expect(seen!.messages).toEqual([{ role: "user", content: " U\n" }]);
+      expect(seen!.messages).toEqual([{ role: "user", content: resolved.user }]);
+      expect(seen!.output_config.format.schema).toEqual(resolved.schemaJson);
+      if (role !== "verifier") expect(JSON.stringify(resolved.schemaJson).split('"required"').length - 1).toBeGreaterThan(1); // a nested object with its own `required` (the verifier's schema is flat)
+    });
+  }
 
   test("retries on schema-invalid output, feeding the error back, then succeeds", async () => {
     const outs = [JSON.stringify({ answer: "not-a-number" }), JSON.stringify({ answer: 7 })];

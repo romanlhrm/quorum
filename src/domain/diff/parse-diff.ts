@@ -2,7 +2,36 @@ import type { Diff, DiffFile, DiffLine, FileStatus, Hunk } from "./diff.types.ts
 
 const FILE_HEADER = /^diff --git /;
 const GIT_PATHS = /^diff --git a\/(\S+) b\/(\S+)$/;
-const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
+// The trailing text is the function line git copies in, which may hold U+2028 or U+2029; a lone CR there is no header.
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@([^\r]*)$/;
+// The git extended header lines the header loop below does not act on.
+const GIT_HEADER = /^(?:old mode|new mode|index|similarity index|dissimilarity index|copy from|copy to) /;
+// A hunk header of any format (unified, combined, context), behind indentation, `> ` quoting, a graph or colour codes.
+const HUNK_LIKE = /^(?:[\s>|]|\u001b\[[\d;]*m)*(?:@@+ -|\*{3} \d+(?:,\d+)? \*{4})/;
+// The patch body git prints after `GIT binary patch`: `literal N`, `delta N`, and base85 lines.
+const BINARY_BODY = /^(?:(?:literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+)$/;
+// The parser's list of the forms read as text outside file sections (from git log -p, git show, git format-patch):
+// an indented line (a message, a diffstat, a continuation), a commit or tag header, a mail header, the `---` and
+// `-- ` separators, a version line, and a one-line commit header.
+const BETWEEN = /^(?:[ \t]|commit [0-9a-f]{7,}|Merge: |Author: |AuthorDate: |Commit: |CommitDate: |Date: |tag |Tagger: |Notes|Reflog|From [0-9a-f]{40} |From: |Subject: |To: |Cc: |Message-I[dD]: |In-Reply-To: |References: |MIME-Version: |Content-|X-|---$|-- $|\d+\.\d[.\w]*(?: \(Apple Git-[\d.]+\))?$|[0-9a-f]{7,40} )/;
+
+/**
+ * The one test for text outside every hunk: the line holds U+0000 (text that is not UTF-8, such as UTF-16 appended
+ * by a shell redirect), looks like a hunk header, or, cut at each carriage return the trailing-CR strip left
+ * (lone-CR text), a piece of it starts with `diff --git` or looks like a hunk header. Past those, a non-blank line
+ * is counted unless it is a form on the parser's list (`BETWEEN`).
+ */
+function unreadShape(line: string): boolean {
+  if (line.includes("\u0000") || line.split("\r").some((piece) => FILE_HEADER.test(piece) || HUNK_LIKE.test(piece))) return true;
+  return line.trim() !== "" && !BETWEEN.test(line);
+}
+
+/** `Binary files X and Y differ`, X and Y any text: string tests, so one long line costs linear time. */
+function binaryMarker(line: string): boolean {
+  if (!line.startsWith("Binary files ") || !line.endsWith(" differ")) return false;
+  const and = line.indexOf(" and ", "Binary files ".length);
+  return and !== -1 && and + " and ".length <= line.length - " differ".length;
+}
 
 /** Strip a leading `a/` or `b/` git prefix; map `/dev/null` to null. */
 function cleanPath(raw: string): string | null {
@@ -17,29 +46,41 @@ function cleanPath(raw: string): string | null {
  * Pure: no fs, no working tree, no network.
  */
 export function parseDiff(raw: string): Diff {
-  const lines = raw.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+  const lines = raw.replace(/^\uFEFF/, "").split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+  if (lines.at(-1) === "") lines.pop(); // the "" after a final newline is not a line of the diff
   const files: DiffFile[] = [];
+  const unplaced: number[] = [];
+  const loneCr: number[] = [];
 
   let i = 0;
   while (i < lines.length) {
     if (!FILE_HEADER.test(lines[i]!)) {
+      if (unreadShape(lines[i]!)) unplaced.push(i + 1);
       i++;
       continue;
     }
-    const { file, next } = parseFile(lines, i);
+    // A CR left after the trailing-CR strip: this section's lines end in a lone CR, so all of it is this one line.
+    if (lines[i]!.includes("\r")) loneCr.push(i + 1);
+    const { file, next, outside } = parseFile(lines, i);
     files.push(file);
+    for (const n of outside) unplaced.push(n);
     i = next;
   }
 
-  return { files };
+  return { files, unplaced, loneCr };
 }
 
-function parseFile(lines: string[], start: number): { file: DiffFile; next: number } {
+function parseFile(lines: string[], start: number): { file: DiffFile; next: number; outside: number[] } {
   let oldPath: string | null = null;
   let newPath: string | null = null;
   let status: FileStatus = "modified";
   let binary = false;
+  let binaryBody = false; // after a `GIT binary patch` line, until a line that is not of its body
   const hunks: Hunk[] = [];
+  const unplaced: number[] = [];
+  // Lines read as nothing since the last header or hunk line: inside this section when a hunk
+  // header follows them, else text between sections (a commit header, a mail, a trailer).
+  let pending: number[] = [];
 
   // Seed paths from the `diff --git a/X b/Y` line (the only source for binary
   // files, which carry no ---/+++). Assumes unquoted, space-free paths; the
@@ -67,7 +108,15 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
       newPath = cleanPath(line.slice("rename to ".length));
     } else if (line.startsWith("--- ")) oldPath = cleanPath(line.slice(4));
     else if (line.startsWith("+++ ")) newPath = cleanPath(line.slice(4));
-    else if (line.startsWith("Binary files")) binary = true;
+    else if (binaryMarker(line)) binary = true;
+    else if (line === "GIT binary patch") binary = binaryBody = true;
+    else if (binaryBody && (line.trim() === "" || BINARY_BODY.test(line))) binaryBody = true;
+    else if (line.trim() !== "" && !GIT_HEADER.test(line)) {
+      binaryBody = false;
+      pending.push(i + 1);
+    }
+    // Lone-CR text that starts with a header line is read as nothing too, after the header is read from it.
+    if (line.includes("\r") && pending.at(-1) !== i + 1) pending.push(i + 1);
 
     i++;
   }
@@ -78,18 +127,25 @@ function parseFile(lines: string[], start: number): { file: DiffFile; next: numb
     if (FILE_HEADER.test(line)) break;
     const m = HUNK_HEADER.exec(line);
     if (!m) {
+      if (line.trim() !== "") pending.push(i + 1);
       i++;
       continue;
     }
-    const { hunk, next } = parseHunk(lines, i, m);
+    for (const n of pending) unplaced.push(n);
+    pending = [];
+    const { hunk, next, cut } = parseHunk(lines, i, m);
     hunks.push(hunk);
-    i = next;
+    // Git never prints a text hunk with no + and no - line (a word diff of an indented block reads as one): refuse.
+    if (!hunk.lines.some((l) => l.kind !== "context")) unplaced.push(i + 1);
+    if (cut) unplaced.push(next + 1);
+    i = cut ? next + 1 : next;
   }
 
-  return { file: { oldPath, newPath, status, binary, hunks }, next: i };
+  const outside = pending.filter((n) => unreadShape(lines[n - 1]!));
+  return { file: { oldPath, newPath, status, binary, hunks, unplaced }, next: i, outside };
 }
 
-function parseHunk(lines: string[], start: number, header: RegExpExecArray): { hunk: Hunk; next: number } {
+function parseHunk(lines: string[], start: number, header: RegExpExecArray): { hunk: Hunk; next: number; cut: boolean } {
   const oldStart = Number(header[1]);
   const oldLines = header[2] === undefined ? 1 : Number(header[2]);
   const newStart = Number(header[3]);
@@ -98,6 +154,7 @@ function parseHunk(lines: string[], start: number, header: RegExpExecArray): { h
   const body: DiffLine[] = [];
   let oldCursor = oldStart;
   let newCursor = newStart;
+  let cut = false; // a line that is no diff line ended the body while a count was still open
 
   let i = start + 1;
   for (; i < lines.length; i++) {
@@ -105,7 +162,10 @@ function parseHunk(lines: string[], start: number, header: RegExpExecArray): { h
     if (FILE_HEADER.test(line) || HUNK_HEADER.test(line)) break;
     if (line.startsWith("\\")) continue; // "\ No newline at end of file"
 
-    const marker = line[0];
+    // An empty line while both counts are open is an empty context line that lost its space
+    // (diff.suppressBlankEmpty, an editor trimming trailing spaces), as `git apply` reads it.
+    const open = oldCursor - oldStart < oldLines && newCursor - newStart < newLines;
+    const marker = line === "" && open ? " " : line[0];
     const content = line.slice(1);
     if (marker === "+") {
       body.push({ kind: "add", content, oldLineNo: null, newLineNo: newCursor++ });
@@ -114,12 +174,22 @@ function parseHunk(lines: string[], start: number, header: RegExpExecArray): { h
     } else if (marker === " ") {
       body.push({ kind: "context", content, oldLineNo: oldCursor++, newLineNo: newCursor++ });
     } else {
+      cut = oldCursor - oldStart < oldLines || newCursor - newStart < newLines;
       break; // blank/non-diff line terminates the hunk body
     }
   }
 
   return {
-    hunk: { header: header[0], oldStart, oldLines, newStart, newLines, lines: body },
+    hunk: {
+      header: header[0],
+      oldStart,
+      oldLines,
+      newStart,
+      newLines,
+      lines: body,
+      matchesHeader: oldCursor - oldStart === oldLines && newCursor - newStart === newLines,
+    },
     next: i,
+    cut,
   };
 }

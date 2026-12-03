@@ -1,0 +1,18 @@
+diff --git b/a/x.ts a/a/x.ts
+index 64dc8b5..3bb0d78 100644
+--- b/a/x.ts
++++ a/a/x.ts
+@@ -1,3 +1,3 @@
+ ax 1
+-ax TWO
++ax 2
+ ax 3
+diff --git b/x.ts a/x.ts
+index 78fa4ce..27c7e66 100644
+--- b/x.ts
++++ a/x.ts
+@@ -1,3 +1,3 @@
+ rx 1
+-rx TWO
++rx 2
+ rx 3

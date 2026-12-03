@@ -1,0 +1,12 @@
+diff --git a/x.ts b/x.ts
+index 4533254..15513b1 100644
+--- a/x.ts
++++ b/x.ts
+@@ -65,6 +65,6 @@ export function f() {
+   const v6_9 = 9;
+   const v6_10 = 10;
+   const v6_11 = 11;
+-	const real = 3;
++	const real = 4;
+   return 0;
+ }

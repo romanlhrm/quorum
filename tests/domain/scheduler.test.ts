@@ -69,4 +69,17 @@ describe("runScheduler", () => {
     const nodes = [node("a", ["b"]), node("b", ["a"])];
     await expect(runScheduler(nodes, 4, execFrom({}))).rejects.toThrow(/cycle|deadlock/i);
   });
+
+  test("the cycle error, which a CLI prints on stderr, holds no em dash", async () => {
+    const nodes = [node("a", ["b"]), node("b", ["a"])];
+    await expect(runScheduler(nodes, 4, execFrom({}))).rejects.toThrow("scheduler: cycle or deadlock: pending nodes with no runnable path");
+  });
+});
+
+describe("runScheduler: node ids are unique", () => {
+  test("runScheduler throws on duplicate node ids", async () => {
+    const ran: string[] = [];
+    await expect(runScheduler([node("a", []), node("a", [])], 4, execFrom({}, ran))).rejects.toThrow("scheduler: duplicate node id");
+    expect(ran).toEqual([]);
+  });
 });

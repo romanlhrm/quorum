@@ -1,0 +1,16 @@
+diff --git a/moved.ts b/moved.ts
+similarity index 90%
+rename from a/moved.ts
+rename to b/moved.ts
+index ba0346c..5552a11 100644
+--- a/moved.ts
++++ b/moved.ts
+@@ -2,7 +2,7 @@ moved line 1
+ moved line 2
+ moved line 3
+ moved line 4
+-moved line 5
++moved line FIVE
+ moved line 6
+ moved line 7
+ moved line 8

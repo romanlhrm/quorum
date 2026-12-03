@@ -1,0 +1,202 @@
+commit eccda8e5f9bbb47b2c87045610f9021165749078
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:48 2026 +0100
+
+    move gitlink
+
+diff --git a/sub b/sub
+index 1111111..2222222 160000
+--- a/sub
++++ b/sub
+@@ -1 +1 @@
+-Subproject commit 1111111111111111111111111111111111111111
++Subproject commit 2222222222222222222222222222222222222222
+
+commit b4bae24724c239a001ef21091dd153d71d86ae11
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:48 2026 +0100
+
+    add gitlink
+
+diff --git a/sub b/sub
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/sub
+@@ -0,0 +1 @@
++Subproject commit 1111111111111111111111111111111111111111
+
+commit fe1ae372225c081968837171c7657c2106ea9cd2
+Merge: de4764a f6ea758
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:48 2026 +0100
+
+    merge side
+
+commit de4764a76bdeaf69cfad13f395f23ff16d4b9b47
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:47 2026 +0100
+
+    main edit
+
+diff --git a/b.ts b/b.ts
+index 5d32202..d9903b0 100644
+--- a/b.ts
++++ b/b.ts
+@@ -1,3 +1,3 @@
+ export function f() {
+-  return 1;
++  return 3;
+ }
+
+commit f6ea7588c43feac863a925289f3a40d676ccd163
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:46 2026 +0100
+
+    side edit
+
+diff --git a/b.ts b/b.ts
+index 5d32202..245547e 100644
+--- a/b.ts
++++ b/b.ts
+@@ -1,3 +1,3 @@
+ export function f() {
+-  return 1;
++  return 2;
+ }
+
+commit 7b1d27b893228a8cde3caac81b45d79989ba6165
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:46 2026 +0100
+
+    feature: several edits
+    
+    - fixed the thing
+    + added another
+    @@ this line starts with two at signs
+
+diff --git a/a.ts b/a.ts
+index d2527fa..f34d08e 100644
+--- a/a.ts
++++ b/a.ts
+@@ -1,6 +1,6 @@
+ const v1 = 1;
+ const v2 = 1;
+-const v3 = 1;
++const v3 = eval(x);
+ const v4 = 1;
+ const v5 = 1;
+ const v6 = 1;
+@@ -22,7 +22,7 @@ const v21 = 1;
+ const v22 = 1;
+ const v23 = 1;
+ const v24 = 1;
+-const v25 = 1;
++const v25 = 2;
+ const v26 = 1;
+ const v27 = 1;
+ const v28 = 1;
+diff --git "a/caf\303\251.ts" "b/caf\303\251.ts"
+new file mode 100644
+index 0000000..e543f14
+--- /dev/null
++++ "b/caf\303\251.ts"
+@@ -0,0 +1 @@
++export const k = 1;
+diff --git a/c.ts b/d.ts
+similarity index 100%
+rename from c.ts
+rename to d.ts
+diff --git a/empty.ts b/empty.ts
+new file mode 100644
+index 0000000..e69de29
+diff --git a/img.png b/img.png
+new file mode 100644
+index 0000000..b61062a
+Binary files /dev/null and b/img.png differ
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/sp ace.ts b/sp ace.ts
+index 587be6b..31de6d5 100644
+--- a/sp ace.ts	
++++ b/sp ace.ts	
+@@ -1 +1,2 @@
+ x
++y = eval(z)
+
+commit 51a7f6e7fb180099ae95d2786dbe7a93e722e990
+Author: T <t@example.invalid>
+Date:   Sat Nov 28 18:53:45 2026 +0100
+
+    base
+
+diff --git a/a.ts b/a.ts
+new file mode 100644
+index 0000000..d2527fa
+--- /dev/null
++++ b/a.ts
+@@ -0,0 +1,30 @@
++const v1 = 1;
++const v2 = 1;
++const v3 = 1;
++const v4 = 1;
++const v5 = 1;
++const v6 = 1;
++const v7 = 1;
++const v8 = 1;
++const v9 = 1;
++const v10 = 1;
++const v11 = 1;
++const v12 = 1;
++const v13 = 1;
++const v14 = 1;
++const v15 = 1;
++const v16 = 1;
++const v17 = 1;
++const v18 = 1;
++const v19 = 1;
++const v20 = 1;
++const v21 = 1;
++const v22 = 1;
++const v23 = 1;
++const v24 = 1;
++const v25 = 1;
++const v26 = 1;
++const v27 = 1;
++const v28 = 1;
++const v29 = 1;
++const v30 = 1;
+diff --git a/b.ts b/b.ts
+new file mode 100644
+index 0000000..5d32202
+--- /dev/null
++++ b/b.ts
+@@ -0,0 +1,3 @@
++export function f() {
++  return 1;
++}
+diff --git a/c.ts b/c.ts
+new file mode 100644
+index 0000000..c8553e6
+--- /dev/null
++++ b/c.ts
+@@ -0,0 +1,3 @@
++c
++c
++c
+diff --git a/run.sh b/run.sh
+new file mode 100644
+index 0000000..4163036
+--- /dev/null
++++ b/run.sh
+@@ -0,0 +1,2 @@
++#!/bin/sh
++echo hi
+diff --git a/sp ace.ts b/sp ace.ts
+new file mode 100644
+index 0000000..587be6b
+--- /dev/null
++++ b/sp ace.ts	
+@@ -0,0 +1 @@
++x

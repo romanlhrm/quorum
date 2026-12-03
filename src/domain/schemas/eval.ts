@@ -13,13 +13,14 @@ export const PlantedDefect = z
     severity: Severity,
     note: z.string(),
   })
-  .strict();
+  .strict()
+  .refine((d) => d.lineStart <= d.lineEnd, { message: "lineStart must be <= lineEnd" });
 export type PlantedDefect = z.infer<typeof PlantedDefect>;
 
 /**
- * Ground truth for an eval case. A `clean` case has no defects, so ANY finding
- * it produces is a false positive — these are the FP-bait cases that let the
- * verifier's precision gain be measured honestly.
+ * Ground truth for an eval case. A `clean` case has no defects, so a finding it
+ * produces is a false positive, or a duplicate of one. The committed clean cases
+ * are look-alikes meant to draw false positives.
  */
 export const TruthManifest = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("defect"), defects: z.array(PlantedDefect) }).strict(),

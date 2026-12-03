@@ -1,0 +1,13 @@
+diff --git a/app.ts b/app.ts
+index 9bc087d..82a4e24 100644
+--- a/app.ts
++++ b/app.ts
+@@ -1,6 +1,6 @@
+ export function check(user) {
+-  const a = 1;
++  const a = 2;
+
+   if (!user.isAdmin) return false;
+-  return true;
++  return user.token == "x";
+ }

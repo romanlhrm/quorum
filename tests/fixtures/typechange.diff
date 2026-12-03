@@ -1,0 +1,31 @@
+diff --git a/app.ts b/app.ts
+index 9bc087d..82a4e24 100644
+--- a/app.ts
++++ b/app.ts
+@@ -1,6 +1,6 @@
+ export function check(user) {
+-  const a = 1;
++  const a = 2;
+ 
+   if (!user.isAdmin) return false;
+-  return true;
++  return user.token == "x";
+ }
+diff --git a/auth.ts b/auth.ts
+deleted file mode 120000
+index 1c6734d..0000000
+--- a/auth.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-target.ts
+\ No newline at end of file
+diff --git a/auth.ts b/auth.ts
+new file mode 100644
+index 0000000..fd71645
+--- /dev/null
++++ b/auth.ts
+@@ -0,0 +1,4 @@
++export const secret = "hunter2";
++export function login(pw) {
++  return eval(pw);
++}

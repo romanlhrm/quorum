@@ -29,11 +29,22 @@ export const VerifierVerdict = z
   .strict();
 export type VerifierVerdict = z.infer<typeof VerifierVerdict>;
 
+/** Why a finding was dropped: the verifier refuted it, it was upheld too weakly, or it failed the keep rule. */
+export const DropReason = z.enum(["refuted", "low-confidence", "keep-rule"]);
+export type DropReason = z.infer<typeof DropReason>;
+
+/** Survives the verifier step: neither refuted nor upheld below the threshold (the keep rule is not applied). */
+export function survivesVerifier(droppedBy: DropReason | null): boolean {
+  return droppedBy !== "refuted" && droppedBy !== "low-confidence";
+}
+
 /** A finding plus its verdict and the keep decision's provenance. */
 export const VerifiedFinding = RawFinding.extend({
   verdict: VerifierVerdict,
   /** Which signals kept it: e.g. "verifier", "high-severity", "votes>=2". */
   keptBy: z.array(z.string()),
+  /** Why it was dropped; null when kept. */
+  droppedBy: DropReason.nullable(),
   /** How many reviewers independently raised an overlapping finding. */
   reviewerVotes: z.number().int().min(1),
 }).strict();

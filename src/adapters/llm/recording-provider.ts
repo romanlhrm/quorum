@@ -28,7 +28,7 @@ export class RecordingProvider implements LLMProvider {
         usage: result.usage,
         model: result.model,
         stopReason: result.stopReason ?? "end_turn",
-        latencyMs: result.latencyMs,
+        latencyMs: Number.isFinite(result.latencyMs) ? Math.max(0, result.latencyMs) : 0, // a wall clock that steps back mid-call, or a NaN or Infinity, must not write a fixture replay refuses
         recordedAt: this.now(),
       },
     });

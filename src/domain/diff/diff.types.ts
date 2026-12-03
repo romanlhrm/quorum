@@ -28,6 +28,8 @@ export interface Hunk {
   readonly newStart: number;
   readonly newLines: number;
   readonly lines: DiffLine[];
+  /** False when the body ends short of, or runs past, the header's old/new line counts. */
+  readonly matchesHeader: boolean;
 }
 
 export type FileStatus = "added" | "deleted" | "modified" | "renamed";
@@ -41,8 +43,18 @@ export interface DiffFile {
   /** True when git reported a binary file; such files carry no hunks. */
   readonly binary: boolean;
   readonly hunks: Hunk[];
+  /**
+   * 1-based input lines inside this section not in the form git prints: a line before a hunk header
+   * that is no git header line or holds a lone CR, the line that ended a hunk while one of its counts was still open,
+   * or the header of a hunk with no added or removed line.
+   */
+  readonly unplaced: number[];
 }
 
 export interface Diff {
   readonly files: DiffFile[];
+  /** 1-based input lines outside every section, or after a section's last hunk (all lines of a section with none), that look like a hunk header (another format, an indented, quoted or coloured diff, a combined diff), hold U+0000 (text that is not UTF-8), hold lone-CR text with a piece that starts with `diff --git` or looks like a hunk header, or are non-blank and of no form on the parser's list. */
+  readonly unplaced: number[];
+  /** 1-based input lines that start a `diff --git` section and still hold a carriage return: a section whose lines end in a lone CR, read as this one line. */
+  readonly loneCr: number[];
 }

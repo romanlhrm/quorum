@@ -1,0 +1,12 @@
+diff --cc b.ts
+index d9903b0,245547e..0000000
+--- a/b.ts
++++ b/b.ts
+@@@ -1,3 -1,3 +1,7 @@@
+  export function f() {
+++<<<<<<< HEAD
+ +  return 3;
+++=======
++   return 2;
+++>>>>>>> side
+  }

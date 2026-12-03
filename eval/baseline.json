@@ -1,0 +1,130 @@
+{
+  "withVerifier": {
+    "defects": 3,
+    "findings": 6,
+    "tp": 3,
+    "fp": 3,
+    "missed": 0,
+    "dup": 0,
+    "recall": 1,
+    "precision": 0.5,
+    "falsePositiveRate": 0.5
+  },
+  "withoutVerifier": {
+    "defects": 3,
+    "findings": 7,
+    "tp": 3,
+    "fp": 4,
+    "missed": 0,
+    "dup": 0,
+    "recall": 1,
+    "precision": 0.42857142857142855,
+    "falsePositiveRate": 0.5714285714285714
+  },
+  "verifierOnly": {
+    "defects": 3,
+    "findings": 7,
+    "tp": 3,
+    "fp": 4,
+    "missed": 0,
+    "dup": 0,
+    "recall": 1,
+    "precision": 0.42857142857142855,
+    "falsePositiveRate": 0.5714285714285714
+  },
+  "verdicts": {
+    "upheld": 7,
+    "refuted": 0,
+    "unverified": 0
+  },
+  "sensitivity": [
+    {
+      "threshold": 0.6,
+      "score": {
+        "defects": 3,
+        "findings": 6,
+        "tp": 3,
+        "fp": 3,
+        "missed": 0,
+        "dup": 0,
+        "recall": 1,
+        "precision": 0.5,
+        "falsePositiveRate": 0.5
+      }
+    },
+    {
+      "threshold": 0.75,
+      "score": {
+        "defects": 3,
+        "findings": 5,
+        "tp": 3,
+        "fp": 2,
+        "missed": 0,
+        "dup": 0,
+        "recall": 1,
+        "precision": 0.6,
+        "falsePositiveRate": 0.4
+      }
+    },
+    {
+      "threshold": 0.85,
+      "score": {
+        "defects": 3,
+        "findings": 4,
+        "tp": 3,
+        "fp": 1,
+        "missed": 0,
+        "dup": 0,
+        "recall": 1,
+        "precision": 0.75,
+        "falsePositiveRate": 0.25
+      }
+    },
+    {
+      "threshold": 0.95,
+      "score": {
+        "defects": 3,
+        "findings": 1,
+        "tp": 1,
+        "fp": 0,
+        "missed": 2,
+        "dup": 0,
+        "recall": 0.3333333333333333,
+        "precision": 1,
+        "falsePositiveRate": 0
+      }
+    }
+  ],
+  "perCase": [
+    {
+      "name": "coerced-id-sql",
+      "kept": 2,
+      "total": 2,
+      "runStatus": "success"
+    },
+    {
+      "name": "const-table-sql",
+      "kept": 1,
+      "total": 2,
+      "runStatus": "success"
+    },
+    {
+      "name": "n-plus-one",
+      "kept": 1,
+      "total": 1,
+      "runStatus": "success"
+    },
+    {
+      "name": "null-deref",
+      "kept": 1,
+      "total": 1,
+      "runStatus": "success"
+    },
+    {
+      "name": "sql-injection",
+      "kept": 1,
+      "total": 1,
+      "runStatus": "success"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { DEFAULT_KEEP } from "../../src/config.ts";
@@ -26,6 +27,23 @@ function counterClock(): Clock {
   let t = 0;
   return { now: () => (t += 1) };
 }
+
+describe("eval with fixtures that do not match", () => {
+  test("runEval rejects on an empty fixtures directory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quorum-empty-fixtures-"));
+    try {
+      await expect(
+        runEval(
+          loadCases(),
+          { provider: new ReplayProvider(dir), cfg: DEFAULT_KEEP, concurrency: 6, clock: counterClock() },
+          3,
+        ),
+      ).rejects.toThrow(/replay miss/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("committed eval dataset replays offline", () => {
   test("the harness runs end-to-end on the committed fixtures with no key", async () => {

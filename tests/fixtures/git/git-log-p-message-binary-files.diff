@@ -1,0 +1,35 @@
+mode only
+
+
+diff --git a/run.sh b/run.sh
+old mode 100755
+new mode 100644
+Binary files are skipped now.
+
+Nothing else.
+
+
+diff --git a/nonl.ts b/nonl.ts
+index 9496c17..a9d9a74 100644
+--- a/nonl.ts
++++ b/nonl.ts
+@@ -1 +1 @@
+-export const n = 2;
+\ No newline at end of file
++export const n = 3;
+\ No newline at end of file
+side change
+
+
+diff --git a/app.ts b/app.ts
+index bfd7148..0b57b70 100644
+--- a/app.ts
++++ b/app.ts
+@@ -1,6 +1,6 @@
+ export function handle2(req: Request): Response {
+   const url = new URL(req.url);
+-  const id = url.searchParams.get("id") ?? "";
++  const id = url.searchParams.get("id") ?? "side";
+   if (!id) {
+     return new Response("missing", { status: 400 });
+   }

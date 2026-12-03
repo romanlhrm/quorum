@@ -17,6 +17,8 @@ export async function runScheduler<N extends DagNode>(
   cap: number,
   exec: (node: N) => Promise<NodeRunStatus>,
 ): Promise<void> {
+  // inFlight is keyed by id: a repeated id would let the loop return with a node still running.
+  if (new Set(nodes.map((n) => n.id)).size !== nodes.length) throw new Error("scheduler: duplicate node id");
   const inFlight = new Map<string, Promise<void>>();
 
   while (true) {
@@ -50,7 +52,7 @@ export async function runScheduler<N extends DagNode>(
     // blocked this pass → the remaining dependencies can never be satisfied.
     const after = readySet(nodes);
     if (after.runnable.length === 0 && after.blocked.length === 0) {
-      throw new Error("scheduler: cycle or deadlock — pending nodes with no runnable path");
+      throw new Error("scheduler: cycle or deadlock: pending nodes with no runnable path");
     }
   }
 }

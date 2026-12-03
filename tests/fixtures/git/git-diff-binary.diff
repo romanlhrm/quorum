@@ -1,0 +1,55 @@
+diff --git a/a.ts b/a.ts
+index d2527fa..f34d08e 100644
+--- a/a.ts
++++ b/a.ts
+@@ -1,6 +1,6 @@
+ const v1 = 1;
+ const v2 = 1;
+-const v3 = 1;
++const v3 = eval(x);
+ const v4 = 1;
+ const v5 = 1;
+ const v6 = 1;
+@@ -22,7 +22,7 @@ const v21 = 1;
+ const v22 = 1;
+ const v23 = 1;
+ const v24 = 1;
+-const v25 = 1;
++const v25 = 2;
+ const v26 = 1;
+ const v27 = 1;
+ const v28 = 1;
+diff --git "a/caf\303\251.ts" "b/caf\303\251.ts"
+new file mode 100644
+index 0000000..e543f14
+--- /dev/null
++++ "b/caf\303\251.ts"
+@@ -0,0 +1 @@
++export const k = 1;
+diff --git a/c.ts b/d.ts
+similarity index 100%
+rename from c.ts
+rename to d.ts
+diff --git a/empty.ts b/empty.ts
+new file mode 100644
+index 0000000..e69de29
+diff --git a/img.png b/img.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b61062aec6d111d06242de95462fbefe7751a467
+GIT binary patch
+literal 19
+acmeAS@N?(olHy`uVBq!ia0y~$Vg>*sQUc@v
+
+literal 0
+HcmV?d00001
+
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/sp ace.ts b/sp ace.ts
+index 587be6b..31de6d5 100644
+--- a/sp ace.ts	
++++ b/sp ace.ts	
+@@ -1 +1,2 @@
+ x
++y = eval(z)

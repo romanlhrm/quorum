@@ -3,6 +3,7 @@ import { toJsonSchema } from "../../src/domain/schemas/to-json-schema.ts";
 import { PlannerOutput } from "../../src/domain/schemas/review-plan.ts";
 import { ReviewerFinding, ReviewerOutput } from "../../src/domain/schemas/finding.ts";
 import { VerifierOutput } from "../../src/domain/schemas/verdict.ts";
+import { PlantedDefect, TruthManifest } from "../../src/domain/schemas/eval.ts";
 
 const llmSchemas = { PlannerOutput, ReviewerOutput, VerifierOutput };
 
@@ -66,5 +67,19 @@ describe("Zod refinements catch semantics the JSON Schema subset cannot", () => 
   test("VerifierOutput rejects an outcome outside the enum", () => {
     const r = VerifierOutput.safeParse({ outcome: "maybe", confidence: 0.9, reasoning: "ok" });
     expect(r.success).toBe(false);
+  });
+});
+
+describe("a planted defect has a line range that starts at or before its end (A2-M7)", () => {
+  const defect = (lineStart: number, lineEnd: number) => ({ defectId: "d", file: "a.ts", lineStart, lineEnd, type: "x", concern: "security", severity: "high", note: "" });
+
+  test("20..10 is refused, 10..10 and 10..20 are accepted", () => {
+    expect(PlantedDefect.safeParse(defect(20, 10)).success).toBe(false);
+    expect(PlantedDefect.safeParse(defect(10, 10)).success).toBe(true);
+    expect(PlantedDefect.safeParse(defect(10, 20)).success).toBe(true);
+  });
+
+  test("a truth manifest holding an inverted defect is refused", () => {
+    expect(TruthManifest.safeParse({ kind: "defect", defects: [defect(20, 10)] }).success).toBe(false);
   });
 });

@@ -22,7 +22,6 @@ export const TraceRecord = z
     concern: Concern.nullable(),
     target: z.object({ file: z.string(), hunkIndex: z.number().int().min(0) }).strict().nullable(),
     model: z.string().nullable(),
-    effort: z.string().nullable(),
     inputSummary: z.string(),
     outputSummary: z.string(),
     tokens: z.object({ input: z.number().int().min(0), output: z.number().int().min(0) }).strict().nullable(),

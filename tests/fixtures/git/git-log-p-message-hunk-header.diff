@@ -1,0 +1,23 @@
+cafe three
+
+
+diff --git "a/caf\303\251.ts" "b/caf\303\251.ts"
+index 6e40e7c..5f0cabe 100644
+--- "a/caf\303\251.ts"
++++ "b/caf\303\251.ts"
+@@ -1 +1 @@
+-export const c = 2;
++export const c = 3;
+Note
+
+@@ -1,2 +1,2 @@
+was the header.
+
+
+diff --git a/my file.ts b/my file.ts
+index 76eabe9..3af6f20 100644
+--- a/my file.ts	
++++ b/my file.ts	
+@@ -1 +1 @@
+-export const s = 2;
++export const s = 3;

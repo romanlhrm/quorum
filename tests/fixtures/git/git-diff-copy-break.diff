@@ -1,0 +1,68 @@
+diff --git a/a.ts b/a-copy.ts
+similarity index 96%
+copy from a.ts
+copy to a-copy.ts
+index f34d08e..26b2016 100644
+--- a/a.ts
++++ b/a-copy.ts
+@@ -27,4 +27,4 @@ const v26 = 1;
+ const v27 = 1;
+ const v28 = 1;
+ const v29 = 1;
+-const v30 = 1;
++const v30 = 3;
+diff --git a/d.ts b/d.ts
+index c8553e6..d074636 100644
+--- a/d.ts
++++ b/d.ts
+@@ -1,3 +1,43 @@
++let w1 = 0;
++let w2 = 0;
++let w3 = 0;
++let w4 = 0;
++let w5 = 0;
++let w6 = 0;
++let w7 = 0;
++let w8 = 0;
++let w9 = 0;
++let w10 = 0;
++let w11 = 0;
++let w12 = 0;
++let w13 = 0;
++let w14 = 0;
++let w15 = 0;
++let w16 = 0;
++let w17 = 0;
++let w18 = 0;
++let w19 = 0;
++let w20 = 0;
++let w21 = 0;
++let w22 = 0;
++let w23 = 0;
++let w24 = 0;
++let w25 = 0;
++let w26 = 0;
++let w27 = 0;
++let w28 = 0;
++let w29 = 0;
++let w30 = 0;
++let w31 = 0;
++let w32 = 0;
++let w33 = 0;
++let w34 = 0;
++let w35 = 0;
++let w36 = 0;
++let w37 = 0;
++let w38 = 0;
++let w39 = 0;
++let w40 = 0;
+ c
+ c
+ c
+diff --git a/sub b/sub
+deleted file mode 160000
+index 2222222..0000000
+--- a/sub
++++ /dev/null
+@@ -1 +0,0 @@
+-Subproject commit 2222222222222222222222222222222222222222

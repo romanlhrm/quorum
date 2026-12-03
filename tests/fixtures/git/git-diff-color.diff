@@ -1,0 +1,49 @@
+[1mdiff --git a/a.ts b/a.ts[m
+[1mindex d2527fa..f34d08e 100644[m
+[1m--- a/a.ts[m
+[1m+++ b/a.ts[m
+[36m@@ -1,6 +1,6 @@[m
+ const v1 = 1;[m
+ const v2 = 1;[m
+[31m-const v3 = 1;[m
+[32m+[m[32mconst v3 = eval(x);[m
+ const v4 = 1;[m
+ const v5 = 1;[m
+ const v6 = 1;[m
+[36m@@ -22,7 +22,7 @@[m [mconst v21 = 1;[m
+ const v22 = 1;[m
+ const v23 = 1;[m
+ const v24 = 1;[m
+[31m-const v25 = 1;[m
+[32m+[m[32mconst v25 = 2;[m
+ const v26 = 1;[m
+ const v27 = 1;[m
+ const v28 = 1;[m
+[1mdiff --git "a/caf\303\251.ts" "b/caf\303\251.ts"[m
+[1mnew file mode 100644[m
+[1mindex 0000000..e543f14[m
+[1m--- /dev/null[m
+[1m+++ "b/caf\303\251.ts"[m
+[36m@@ -0,0 +1 @@[m
+[32m+[m[32mexport const k = 1;[m
+[1mdiff --git a/c.ts b/d.ts[m
+[1msimilarity index 100%[m
+[1mrename from c.ts[m
+[1mrename to d.ts[m
+[1mdiff --git a/empty.ts b/empty.ts[m
+[1mnew file mode 100644[m
+[1mindex 0000000..e69de29[m
+[1mdiff --git a/img.png b/img.png[m
+[1mnew file mode 100644[m
+[1mindex 0000000..b61062a[m
+Binary files /dev/null and b/img.png differ
+[1mdiff --git a/run.sh b/run.sh[m
+[1mold mode 100644[m
+[1mnew mode 100755[m
+[1mdiff --git a/sp ace.ts b/sp ace.ts[m
+[1mindex 587be6b..31de6d5 100644[m
+[1m--- a/sp ace.ts[m	
+[1m+++ b/sp ace.ts[m	
+[36m@@ -1 +1,2 @@[m
+ x[m
+[32m+[m[32my = eval(z)[m

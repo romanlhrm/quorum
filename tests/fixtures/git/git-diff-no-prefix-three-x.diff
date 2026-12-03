@@ -1,0 +1,24 @@
+diff --git a/x.ts a/x.ts
+index 2139d8b..95f8001 100644
+--- a/x.ts
++++ a/x.ts
+@@ -1,2 +1,2 @@
+ v1
+-v2
++V2
+diff --git b/x.ts b/x.ts
+index 2139d8b..95f8001 100644
+--- b/x.ts
++++ b/x.ts
+@@ -1,2 +1,2 @@
+ v1
+-v2
++V2
+diff --git x.ts x.ts
+index 2139d8b..95f8001 100644
+--- x.ts
++++ x.ts
+@@ -1,2 +1,2 @@
+ v1
+-v2
++V2

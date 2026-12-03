@@ -1,0 +1,30 @@
+Quote a diff
+
+diff --git a/q.ts b/q.ts
+--- a/q.ts
++++ b/q.ts
+@@ -1 +1 @@
+-old
++new
+
+
+diff --git a/b.ts b/b.ts
+index b85663f..2021030 100644
+--- a/b.ts
++++ b/b.ts
+@@ -1 +1 @@
+-export const b = 1;
++export const b = 2;
+@@ -1,2 +1,2 @@
+
+- a list item
++ another
+
+
+diff --git a/a.ts b/a.ts
+index cc798ff..66d48fc 100644
+--- a/a.ts
++++ b/a.ts
+@@ -1 +1 @@
+-export const a = 1;
++export const a = 2;

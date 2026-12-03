@@ -43,6 +43,8 @@ export const RawFinding = z
     rationale: z.string(),
     suggestedFix: z.string().nullable(),
     reviewerConfidence: z.number().min(0).max(1),
+    /** The hunk the reviewer was given; attached by code, never asked of the model. */
+    hunkIndex: z.number().int().min(0),
   })
   .strict();
 export type RawFinding = z.infer<typeof RawFinding>;

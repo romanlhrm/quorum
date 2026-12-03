@@ -6,7 +6,7 @@ import type { z } from "zod";
  * never imports the SDK. `role` selects the model+effort tier in the adapter,
  * so callers express intent ("this is a verifier call"), not configuration.
  */
-export type Role = "planner" | "reviewer" | "verifier" | "router";
+export type Role = "planner" | "reviewer" | "verifier";
 
 export interface LlmRequest {
   readonly role: Role;
@@ -35,6 +35,24 @@ export interface LlmResult<T> {
   /** How many attempts the provider made (schema-validation retries). */
   readonly attempts: number;
   readonly providerMode: ProviderMode;
+}
+
+/**
+ * A provider failure no retry or degraded report can fix (a replay fixture that
+ * does not match the code). `runReview` lets it end the run instead of
+ * recording it as one failed node.
+ */
+export class FatalProviderError extends Error {
+  override readonly name = "FatalProviderError";
+}
+
+/** Whether a rejection value is a FatalProviderError. A value that cannot be inspected (a Proxy whose traps throw) is not. */
+export function isFatal(e: unknown): e is FatalProviderError {
+  try {
+    return e instanceof FatalProviderError;
+  } catch {
+    return false;
+  }
 }
 
 export interface LLMProvider {

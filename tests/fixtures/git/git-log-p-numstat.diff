@@ -1,0 +1,300 @@
+commit 6772e349a8e455b90a0b5ed08ee79d9da5c4eaff
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    Signed commit
+
+1	0	doc.md
+
+diff --git a/doc.md b/doc.md
+index 0f1375f..899f192 100644
+--- a/doc.md
++++ b/doc.md
+@@ -3,3 +3,4 @@
+ - one
+ - TWO
+ - three
++- four
+
+commit fbd0d5a24f1ada0fd9e481cc20c9e4326d615f28
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    After the merge
+
+1	0	doc.md
+
+diff --git a/doc.md b/doc.md
+index cbc5846..0f1375f 100644
+--- a/doc.md
++++ b/doc.md
+@@ -2,3 +2,4 @@
+ 
+ - one
+ - TWO
++- three
+
+commit fb0136560ab4145f25e0b54f7aa4173a66dbd40c
+Merge: 3c7035a fe9fbee
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    Merge branch side
+    
+    Resolved by hand.
+
+commit 3c7035adee6c5c4314370c95af391a9fdd701ad7
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    A very long subject line that goes on and on past the width a mail header should hold so git folds it
+
+1	1	doc.md
+
+diff --git a/doc.md b/doc.md
+index e3261da..cbc5846 100644
+--- a/doc.md
++++ b/doc.md
+@@ -1,4 +1,4 @@
+ # Doc
+ 
+ - one
+-- two
++- TWO
+
+commit fe9fbeee125aae7f8aa9d74c6bf256151e849dcf
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    side work
+
+1	1	a.ts
+1	0	side.ts
+
+diff --git a/a.ts b/a.ts
+index a377c0c..7498bac 100644
+--- a/a.ts
++++ b/a.ts
+@@ -1,4 +1,4 @@
+ export function a() {
+-  const x = 2;
++  const x = 20;
+   return x;
+ }
+diff --git a/side.ts b/side.ts
+new file mode 100644
+index 0000000..d1c54d2
+--- /dev/null
++++ b/side.ts
+@@ -0,0 +1 @@
++export const side = 1;
+
+commit cee0001a295eba764ce72cff3ee59330155592e1
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    Empty commit
+
+commit e4a50100d99dbfbb21f90b443b66d856562b4b84
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    Subject only
+
+1	1	a.ts
+
+diff --git a/a.ts b/a.ts
+index b772bee..a377c0c 100644
+--- a/a.ts
++++ b/a.ts
+@@ -1,4 +1,4 @@
+ export function a() {
+-  const x = 1;
++  const x = 2;
+   return x;
+ }
+
+commit ff66f9b319281838c636e3d679a57402762129bc
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+1	1	a.ts
+
+diff --git a/a.ts b/a.ts
+index a377c0c..e5e88c2 100644
+--- a/a.ts
++++ b/a.ts
+@@ -1,4 +1,4 @@
+ export function a() {
+-  const x = 2;
++  const x = 3;
+   return x;
+ }
+
+commit 3bc1024eb2d8654e5aee237d9ba9019cc66b0bb9
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    root commit
+
+4	0	a.ts
+4	0	b.sql
+1	0	"caf\303\251.ts"
+2	0	crlf.ts
+4	0	doc.md
+-	-	img.png
+1	0	my file.ts
+2	0	nonl.ts
+
+diff --git a/a.ts b/a.ts
+new file mode 100644
+index 0000000..b772bee
+--- /dev/null
++++ b/a.ts
+@@ -0,0 +1,4 @@
++export function a() {
++  const x = 1;
++  return x;
++}
+diff --git a/b.sql b/b.sql
+new file mode 100644
+index 0000000..6883fa3
+--- /dev/null
++++ b/b.sql
+@@ -0,0 +1,4 @@
++--
++select 1;
++-- 
++select 2;
+diff --git "a/caf\303\251.ts" "b/caf\303\251.ts"
+new file mode 100644
+index 0000000..351d3e8
+--- /dev/null
++++ "b/caf\303\251.ts"
+@@ -0,0 +1 @@
++export const c = 1;
+diff --git a/crlf.ts b/crlf.ts
+new file mode 100644
+index 0000000..c30dea8
+--- /dev/null
++++ b/crlf.ts
+@@ -0,0 +1,2 @@
++a
++b
+diff --git a/doc.md b/doc.md
+new file mode 100644
+index 0000000..e3261da
+--- /dev/null
++++ b/doc.md
+@@ -0,0 +1,4 @@
++# Doc
++
++- one
++- two
+diff --git a/img.png b/img.png
+new file mode 100644
+index 0000000..2ee55da
+Binary files /dev/null and b/img.png differ
+diff --git a/my file.ts b/my file.ts
+new file mode 100644
+index 0000000..c229a0c
+--- /dev/null
++++ b/my file.ts	
+@@ -0,0 +1 @@
++export const s = 1;
+diff --git a/nonl.ts b/nonl.ts
+new file mode 100644
+index 0000000..1b32298
+--- /dev/null
++++ b/nonl.ts
+@@ -0,0 +1,2 @@
++x
++y
+\ No newline at end of file
+
+commit 0fb243c09dea77538b6cb9bb2b2c0f0eb886e207
+Author: René 中 <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    Non-ASCII author é
+
+commit 4c4f3937f84d26839c657a0883c76f0212dc43c2
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    Many files
+    
+    Body line indented by git log.
+
+Notes:
+    A note on the commit
+    
+    second paragraph
+
+1	1	"caf\303\251.ts"
+1	1	crlf.ts
+-	-	img.png
+1	1	my file.ts
+1	1	nonl.ts
+
+diff --git "a/caf\303\251.ts" "b/caf\303\251.ts"
+index 351d3e8..6e40e7c 100644
+--- "a/caf\303\251.ts"
++++ "b/caf\303\251.ts"
+@@ -1 +1 @@
+-export const c = 1;
++export const c = 2;
+diff --git a/crlf.ts b/crlf.ts
+index c30dea8..57213eb 100644
+--- a/crlf.ts
++++ b/crlf.ts
+@@ -1,2 +1,2 @@
+ a
+-b
++B
+diff --git a/img.png b/img.png
+index 2ee55da..d16136f 100644
+Binary files a/img.png and b/img.png differ
+diff --git a/my file.ts b/my file.ts
+index c229a0c..76eabe9 100644
+--- a/my file.ts	
++++ b/my file.ts	
+@@ -1 +1 @@
+-export const s = 1;
++export const s = 2;
+diff --git a/nonl.ts b/nonl.ts
+index 1b32298..6e94b48 100644
+--- a/nonl.ts
++++ b/nonl.ts
+@@ -1,2 +1,2 @@
+ x
+-y
+\ No newline at end of file
++z
+\ No newline at end of file
+
+commit c02fd8f8fd676e64142f245de9bbbf4d5ca60568
+Author: T <t@example.invalid>
+Date:   Fri Jan 2 03:04:05 2026 +0000
+
+    SQL comments
+    
+    The dashes change.
+    - a bullet
+    + a plus
+    
+    Signed-off-by: T <t@example.invalid>
+
+2	2	b.sql
+
+diff --git a/b.sql b/b.sql
+index 6883fa3..561f086 100644
+--- a/b.sql
++++ b/b.sql
+@@ -1,4 +1,4 @@
+---
++---
+ select 1;
+--- 
++--- 
+ select 2;
