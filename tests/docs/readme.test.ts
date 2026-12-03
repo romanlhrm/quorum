@@ -336,6 +336,7 @@ describe("each node's trace record carries its parents (What it does, 5; D3-I2)"
       aggregator: ["v:t:src/users.ts#0:security#0", "v:t:src/users.ts#0:correctness#0", "v:t:src/users.ts#0:correctness#1"],
     });
     expect(readFileSync(README, "utf8")).toContain("parents");
+    expect(readFileSync(README, "utf8")).toContain("Every reviewer and verifier node goes to the scheduler with no dependencies (the parents in its trace record name the node whose output it was built from), so the pipeline runs as two capped fan-out phases (reviewers, then verifiers) on a scheduler that also supports dependencies.");
   });
 });
 
