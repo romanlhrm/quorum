@@ -309,6 +309,19 @@ describe("runReview: fatal provider errors end the run", () => {
   }
 });
 
+describe("runReview: a fatal error ends the run as an error the tool built (re-review C15, C15-I-1)", () => {
+  test("in each phase, the rejection is not the provider's object, it is fatal, and its message is a string", async () => {
+    const rows: unknown[] = [];
+    for (const role of ["planner", "reviewer", "verifier"] as const) {
+      const held = Object.defineProperty(new FatalProviderError("x"), "message", { value: 42 });
+      const provider = scripted({ failOn: (req) => req.role === role, error: () => held });
+      const e: unknown = await runReview(diff, { ...deps(), provider }).then(() => "resolved", (x: unknown) => x);
+      rows.push({ role, same: e === held, fatal: e instanceof FatalProviderError, message: e instanceof Error ? e.message : "(not an Error)" });
+    }
+    expect(rows).toEqual(["planner", "reviewer", "verifier"].map((role) => ({ role, same: false, fatal: true, message: "unknown error" })));
+  });
+});
+
 describe("runReview: dedupe reads the findings in task order, not in reviewer completion order", () => {
   const twoHunks = parseDiff(
     [

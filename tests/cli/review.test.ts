@@ -982,6 +982,50 @@ describe("CLI: a provider that rejects with a value that cannot be inspected (re
   });
 });
 
+describe("CLI: a provider that rejects with a fatal error whose message cannot be read (re-review C15, C15-I-1)", () => {
+  test("three such values at four roles and at the eval's planner: exit 3, the line \"unknown error\" and the replay hint, no report", async () => {
+    type Req = Parameters<LLMProvider["complete"]>[0];
+    class NoMessage extends FatalProviderError {
+      override get message(): string {
+        throw new Error("message getter");
+      }
+    }
+    const values: [string, () => unknown][] = [
+      ["a subclass whose message getter throws", () => new NoMessage()],
+      ["a fatal error whose message is a number", () => Object.defineProperty(new FatalProviderError("x"), "message", { value: 42 })],
+      ["a Proxy around a fatal error whose get trap throws", () => new Proxy(new FatalProviderError("x"), { get() { throw new Error("get trap"); } })],
+    ];
+    const roles: [string, (req: Req) => boolean][] = [
+      ["the planner", (req) => req.role === "planner"],
+      ["the security reviewer", (req) => req.role === "reviewer" && req.system.includes("specialising in security.")],
+      ["every reviewer", (req) => req.role === "reviewer"],
+      ["every verifier", (req) => req.role === "verifier"],
+    ];
+    const replay = new ReplayProvider("fixtures/llm");
+    const row = (c: string, exit: number) => {
+      const lines = err.split("\n");
+      return { case: c, exit, out, lines: lines.length, first: lines[0], hint: lines[1]?.startsWith("Replay mode only knows the committed") && lines[1].includes("PROVIDER=live") };
+    };
+    const rows: unknown[] = [];
+    const want: unknown[] = [];
+    for (const [value, make] of values) {
+      for (const [role, hit] of roles) {
+        out = "";
+        err = "";
+        const provider: LLMProvider = { complete: (req, schema) => (hit(req) ? Promise.reject(make()) : replay.complete(req, schema)) };
+        rows.push(row(`review: ${value} at ${role}`, await reviewMain(["examples/demo.diff"], {}, { provider })));
+        want.push({ case: `review: ${value} at ${role}`, exit: 3, out: "", lines: 3, first: "unknown error", hint: true });
+      }
+      out = "";
+      err = "";
+      const provider: LLMProvider = { complete: (req, schema) => (req.role === "planner" ? Promise.reject(make()) : replay.complete(req, schema)) };
+      rows.push(row(`eval: ${value} at the planner`, await evalMain([], {}, { provider })));
+      want.push({ case: `eval: ${value} at the planner`, exit: 3, out: "", lines: 3, first: "unknown error", hint: true });
+    }
+    expect(rows).toEqual(want);
+  });
+});
+
 /** The planner plans `file` hunk 0 for security; the reviewer flags its window's first new line; the verifier upholds. */
 function flagsFirstNewLine(file: string): LLMProvider {
   return {

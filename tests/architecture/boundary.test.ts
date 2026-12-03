@@ -165,6 +165,17 @@ describe("one definition of a fatal provider error (re-review C14, N-I-1)", () =
     }).filter((h) => h.inside + h.outside > 0);
     expect(hits).toEqual([{ file: "src/domain/ports/llm-provider.ts", inside: 1, outside: 0 }]);
   });
+
+  // Re-review C15, C15-I-1: a fatal error leaves the orchestrator as one the tool built, never as the provider's own object.
+  const rawFatal = /\bthrow\s+e\s*;|\bfatal\s*\?\?=\s*e\s*;/g;
+  test("the pattern catches the provider's object leaving a catch, and not the tool's own error", () => {
+    for (const s of ["    if (isFatal(e)) throw e;", "throw  e ;", "      if (isFatal(e)) fatal ??= e;", "fatal??=e;"]) expect({ s, n: s.match(rawFatal)?.length ?? 0 }).toEqual({ s, n: 1 });
+    for (const s of ["    if (isFatal(e)) throw ownFatal(e);", "      if (isFatal(e)) fatal ??= ownFatal(e);", "throw err;", "fatal ??= e2;"]) expect({ s, n: s.match(rawFatal)?.length ?? 0 }).toEqual({ s, n: 0 });
+  });
+
+  test("src/domain/orchestrator.ts holds no throw e; and no fatal ??= e;", () => {
+    expect(readFileSync("src/domain/orchestrator.ts", "utf8").match(rawFatal) ?? []).toEqual([]);
+  });
 });
 
 describe("hexagonal boundary — the domain depends only inward", () => {

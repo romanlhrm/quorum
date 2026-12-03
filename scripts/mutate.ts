@@ -363,9 +363,13 @@ const MUTS: M[] = [
   { id: "parse-between-no-hex-header", file: "src/domain/diff/parse-diff.ts", find: "|[0-9a-f]{7,40} )/;", replace: ")/;" },
   // Round B15, C14-N-I-1: one guarded test of a fatal provider error; each orchestrator catch reads no prototype unguarded.
   { id: "isfatal-no-try", file: "src/domain/ports/llm-provider.ts", find: "  try {\n    return e instanceof FatalProviderError;\n  } catch {\n    return false;\n  }\n", replace: "  return e instanceof FatalProviderError;\n" },
-  { id: "planner-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "    if (isFatal(e)) throw e;\n", replace: "    if (e instanceof Object && isFatal(e)) throw e;\n" },
-  { id: "reviewer-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: '      if (isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"', replace: '      if (e instanceof Object && isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"' },
-  { id: "verifier-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "      if (isFatal(e)) fatal ??= e;\n      verdictByFinding.set(", replace: "      if (e instanceof Object && isFatal(e)) fatal ??= e;\n      verdictByFinding.set(" },
+  { id: "planner-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "    if (isFatal(e)) throw ownFatal(e);\n", replace: "    if (e instanceof Object && isFatal(e)) throw ownFatal(e);\n" },
+  { id: "reviewer-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: '      if (isFatal(e)) fatal ??= ownFatal(e);\n      failedNodes.push({ nodeId: node.id, type: "reviewer"', replace: '      if (e instanceof Object && isFatal(e)) fatal ??= ownFatal(e);\n      failedNodes.push({ nodeId: node.id, type: "reviewer"' },
+  { id: "verifier-isfatal-unguarded", file: "src/domain/orchestrator.ts", find: "      if (isFatal(e)) fatal ??= ownFatal(e);\n      verdictByFinding.set(", replace: "      if (e instanceof Object && isFatal(e)) fatal ??= ownFatal(e);\n      verdictByFinding.set(" },
+  // Round B15, C15-I-1: each orchestrator catch ends the run with a fatal error the tool built, never the provider's own object.
+  { id: "planner-fatal-not-own", file: "src/domain/orchestrator.ts", find: "    if (isFatal(e)) throw ownFatal(e);\n", replace: "    if (isFatal(e)) throw e;\n" },
+  { id: "reviewer-fatal-not-own", file: "src/domain/orchestrator.ts", find: '      if (isFatal(e)) fatal ??= ownFatal(e);\n      failedNodes.push({ nodeId: node.id, type: "reviewer"', replace: '      if (isFatal(e)) fatal ??= e;\n      failedNodes.push({ nodeId: node.id, type: "reviewer"' },
+  { id: "verifier-fatal-not-own", file: "src/domain/orchestrator.ts", find: "      if (isFatal(e)) fatal ??= ownFatal(e);\n      verdictByFinding.set(", replace: "      if (isFatal(e)) fatal ??= e;\n      verdictByFinding.set(" },
   // Round B15, C14-M-5: the binary marker as string tests, each bound; the version form with one digit after the dot.
   { id: "binary-marker-prefix-no-space", file: "src/domain/diff/parse-diff.ts", find: '!line.startsWith("Binary files ")', replace: '!line.startsWith("Binary files")' },
   { id: "binary-marker-suffix-no-space", file: "src/domain/diff/parse-diff.ts", find: '!line.endsWith(" differ")', replace: '!line.endsWith("differ")' },
