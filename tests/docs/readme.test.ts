@@ -307,7 +307,8 @@ describe("README exit codes (C6-I1)", () => {
     const text = readFileSync(README, "utf8");
     for (const sentence of [
       "`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when the run is `failed`: the planner failed, or there was something to review (a planned task, a refused plan item, or a section listed under Coverage gaps) and no reviewer returned a result.",
-      "It also exits 1, with no report and one line on stderr, when the diff holds no hunk, no binary section, no section whose lines end in a lone carriage return, and no line outside every hunk that is listed under Coverage gaps (see Limitations): for example an empty file, or a diff whose sections only rename files or change modes. When no hunk is shown, every gap lies outside every section, and the file starts with a UTF-16 byte order mark or holds a NUL byte in every line listed outside every hunk, it exits 1 the same way, and the line says the file is not UTF-8 text and to save it as UTF-8. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: it is listed under Coverage gaps, the run is `failed`, and it exits 1.",
+      "It also exits 1, with no report and one line on stderr, when the diff holds no hunk, no binary section, no section whose lines end in a lone carriage return, and no line outside every hunk that is listed under Coverage gaps (see Limitations): for example an empty file, or a diff whose sections only rename files or change modes. When no hunk is shown, every gap lies outside every section, and the file starts with a UTF-16 byte order mark or holds a NUL byte in every line listed outside every hunk, it exits 1 the same way, and the line says the file is not UTF-8 text and to save it as UTF-8.",
+      "A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: it is listed under Coverage gaps, the run is `failed`, and it exits 1.",
       "A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0.",
       "- A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0, and the report says so.",
       "On a diff with a coverage gap, a planner that selects nothing makes the run `failed`, and it exits 1.",
@@ -318,6 +319,15 @@ describe("README exit codes (C6-I1)", () => {
       expect(text).toContain(sentence);
     }
     expect(text).not.toContain("A planner that selects nothing is a `success`");
+  });
+});
+
+describe("README: no line is a wall of text", () => {
+  test("no line holds more than 250 words", () => {
+    const over = readme()
+      .map((text, i) => ({ line: i + 1, words: text.split(/\s+/).filter((w) => w !== "").length }))
+      .filter((l) => l.words > 250);
+    expect(over).toEqual([]);
   });
 });
 
