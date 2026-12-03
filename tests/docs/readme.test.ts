@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { TIERS } from "../../src/adapters/llm/tier-config.ts";
 import { loadCases, main as evalMain, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
@@ -365,6 +368,14 @@ describe("README: the keep rule next to the demo", () => {
     expect(keptUnder("high")).toStartWith("_Kept by verifier, high-severity ·");
   });
 
+  test("the votes sentence is in the keep paragraph and under Limitations, and the paragraph no longer sends the reader there for the count (F1-1)", () => {
+    const text = readFileSync(README, "utf8");
+    const votes = "A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file, counting its own";
+    expect(text.split(votes).length - 1).toBe(2);
+    expect(text).toContain(votes + " (Limitations has the rest of that rule).");
+    expect(text).not.toContain("Limitations says how votes are counted.");
+  });
+
   test("decideKeep at DEFAULT_KEEP: the rows behind the paragraph", () => {
     const f = (severity: RawFinding["severity"]): RawFinding => ({
       id: "f1", concern: "correctness", file: "a.ts", lineStart: 10, lineEnd: 12, severity,
@@ -442,7 +453,7 @@ describe("README Limitations state what the round B12 pins show (I-N5, I-N2)", (
     for (const sentence of [
       "it is read as a hunk of that file: when message lines come before it, that whole section is listed and not reviewed; when it is the message's first line, the message lines after it are read as that hunk: reviewed when they read as diff lines, else that whole section is listed and not reviewed.",
       "With `--output-indicator-new` or `--output-indicator-old` set to a space, git marks the added or removed lines with a space, so they are read as context: not reviewed as changes, and no gap is listed unless a hunk is left with no added or removed line (then its section is listed).",
-      "Real git output can pay for this: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it), `git show` of an annotated tag (its message is not indented), and other `--pretty` formats and options that add text at column 0 (`--numstat` is one). The outside gap itself takes no hunk out of the review, and a run that lists one is never `success`.",
+      "Real git output can make such a gap: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it), `git show` of an annotated tag (its message is not indented), and other `--pretty` formats and options that add text at column 0 (`--numstat` is one). The outside gap itself takes no hunk out of the review, and a run that lists one is never `success`.",
       "In a hand-edited hunk, lines that follow the counts behind a blank line are not reviewed: those that start with `+` or `-` are listed under Coverage gaps (the count can be too low, see below), and those that start with a space are dropped with no trace.",
       "The count can be too low: a removed line that git prints as `---` or `-- `, and, in a section whose first hunk header is not read, a line that starts with `--- ` or `+++ `, is read as a separator or a file path and is not counted.",
       "A hunk header whose function text (what git copies after the closing `@@`) holds a lone carriage return is not read as one: that line is listed, so are the changed lines below it (the count can be too low, see above), and nothing of that hunk is reviewed; function text that holds U+2028 or U+2029 is read.",
@@ -466,6 +477,31 @@ describe("README Limitations state what the round B14 pins show (part b)", () =>
       "A node that calls a model and gets an answer also records the model and its token counts; the record of a node that fails holds neither.",
     ]) {
       expect(text).toContain(sentence);
+    }
+  });
+});
+
+describe("README: Bun's own lines on stderr (F1-4)", () => {
+  test("`bun run review` on an empty file prints Bun's command line and its exit line around the tool's one line; `--silent` leaves both out", () => {
+    expect(readFileSync(README, "utf8")).toContain("`bun run` adds lines of its own to stderr: the command it starts and, after some exit codes, a line such as `error: script \"review\" exited with code 1`. The line counts given here are the tool's own; `bun run --silent review <file>` leaves Bun's lines out.");
+    const dir = mkdtempSync(join(tmpdir(), "quorum-bun-lines-"));
+    try {
+      const empty = join(dir, "empty.diff");
+      writeFileSync(empty, "");
+      const { FORCE_COLOR: _drop, ...rest } = process.env;
+      const env = { ...rest, NO_COLOR: "1" };
+      const go = (args: string[]) => {
+        const r = spawnSync(process.execPath, args, { env, encoding: "utf8" });
+        return { code: r.status, stdout: r.stdout, stderr: r.stderr.split("\n").map((l) => l.replace(/\r$/, "")).filter((l) => l !== "") };
+      };
+      const loud = go(["run", "review", empty]);
+      expect({ code: loud.code, stdout: loud.stdout, n: loud.stderr.length }).toEqual({ code: 1, stdout: "", n: 3 });
+      expect(loud.stderr[0]!.startsWith("$ bun src/cli/review.ts")).toBe(true);
+      expect(loud.stderr[1]).toBe("no reviewable hunk found in the input");
+      expect(loud.stderr[2]).toBe('error: script "review" exited with code 1');
+      expect(go(["run", "--silent", "review", empty])).toEqual({ code: 1, stdout: "", stderr: ["no reviewable hunk found in the input"] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
