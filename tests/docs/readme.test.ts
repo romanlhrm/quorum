@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { TIERS } from "../../src/adapters/llm/tier-config.ts";
 import { loadCases, main as evalMain, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
 import { main as reviewMain } from "../../src/cli/review.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
+import { decideKeep } from "../../src/domain/agents/decide-keep.ts";
+import type { RawFinding } from "../../src/domain/schemas/finding.ts";
+import type { VerifierVerdict } from "../../src/domain/schemas/verdict.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import { runReview } from "../../src/domain/orchestrator.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
@@ -307,7 +313,8 @@ describe("README exit codes (C6-I1)", () => {
     const text = readFileSync(README, "utf8");
     for (const sentence of [
       "`bun run review` exits 0 when the run is `success` or `partial`. It exits 1 when the run is `failed`: the planner failed, or there was something to review (a planned task, a refused plan item, or a section listed under Coverage gaps) and no reviewer returned a result.",
-      "It also exits 1, with no report and one line on stderr, when the diff holds no hunk, no binary section, no section whose lines end in a lone carriage return, and no line outside every hunk that is listed under Coverage gaps (see Limitations): for example an empty file, or a diff whose sections only rename files or change modes. When no hunk is shown, every gap lies outside every section, and the file starts with a UTF-16 byte order mark or holds a NUL byte in every line listed outside every hunk, it exits 1 the same way, and the line says the file is not UTF-8 text and to save it as UTF-8. A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: it is listed under Coverage gaps, the run is `failed`, and it exits 1.",
+      "It also exits 1, with no report and one line on stderr, when the diff holds no hunk, no binary section, no section whose lines end in a lone carriage return, and no line outside every hunk that is listed under Coverage gaps (see Limitations): for example an empty file, or a diff whose sections only rename files or change modes. When no hunk is shown, every gap lies outside every section, and the file starts with a UTF-16 byte order mark or holds a NUL byte in every line listed outside every hunk, it exits 1 the same way, and the line says the file is not UTF-8 text and to save it as UTF-8.",
+      "A hunk counts only when its `@@` header comes after a line that starts with `diff --git`, so plain `diff -u` output holds none: it is listed under Coverage gaps, the run is `failed`, and it exits 1.",
       "A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0.",
       "- A planner that selects nothing on a diff with no coverage gap is a `success` and exits 0, and the report says so.",
       "On a diff with a coverage gap, a planner that selects nothing makes the run `failed`, and it exits 1.",
@@ -318,6 +325,90 @@ describe("README exit codes (C6-I1)", () => {
       expect(text).toContain(sentence);
     }
     expect(text).not.toContain("A planner that selects nothing is a `success`");
+  });
+});
+
+describe("README: the keep rule next to the demo", () => {
+  test("the README names the threshold, the vote floor and the kept-by names of DEFAULT_KEEP", () => {
+    const text = readFileSync(README, "utf8");
+    const t = DEFAULT_KEEP.confidenceThreshold;
+    for (const s of [
+      `a confidence below ${t}`,
+      `upheld at ${t} or more`,
+      `\`votes>=${DEFAULT_KEEP.voteFloor}\``,
+      "`verifier`",
+      "`high-severity`",
+      "`unverified-fallback`",
+    ]) {
+      expect(text).toContain(s);
+    }
+  });
+
+  test("the paragraph's clauses are in the README as written, and DEFAULT_KEEP is the 0.6 and the two they state", () => {
+    expect(DEFAULT_KEEP).toEqual({ confidenceThreshold: 0.6, voteFloor: 2 });
+    const text = readFileSync(README, "utf8");
+    for (const s of [
+      "The `_Kept by` line names what kept a finding.",
+      "A finding the verifier refuted is dropped, and so is one it upheld with a confidence below 0.6.",
+      "One it upheld at 0.6 or more (`verifier`) is kept only with a second signal: two or more votes (`votes>=2`), or a severity of critical or high (`high-severity`).",
+      "A finding the verifier failed on is kept and marked unverified (`unverified-fallback`).",
+    ]) {
+      expect(text).toContain(s);
+    }
+  });
+
+  test("the demo sentence is tied to the demo block's two `_Kept by` lines", () => {
+    expect(readFileSync(README, "utf8")).toContain("Here the injection has both signals and the null dereference has only its severity.");
+    const block = between(readme(), "<!-- demo:start -->", "<!-- demo:end -->");
+    const keptUnder = (word: string): string | undefined => {
+      const at = block.findIndex((l) => l.startsWith("### ") && l.includes(` ${word} · `));
+      return block.slice(at + 1).find((l) => l.startsWith("_Kept by"));
+    };
+    expect(keptUnder("critical")).toStartWith("_Kept by verifier, votes>=2, high-severity ·");
+    expect(keptUnder("high")).toStartWith("_Kept by verifier, high-severity ·");
+  });
+
+  test("the votes sentence is in the keep paragraph and under Limitations, and the paragraph no longer sends the reader there for the count (F1-1)", () => {
+    const text = readFileSync(README, "utf8");
+    const votes = "A finding's votes are the number of distinct concerns whose findings overlap its lines in the same file, counting its own";
+    expect(text.split(votes).length - 1).toBe(2);
+    expect(text).toContain(votes + " (Limitations has the rest of that rule).");
+    expect(text).not.toContain("Limitations says how votes are counted.");
+    expect(text.split("\n").find((l) => l.startsWith("The `_Kept by` line names what kept a finding."))).toContain(votes);
+    expect(text).toContain("A finding the verifier refuted does not vote for another finding; one the verifier failed on does.");
+  });
+
+  test("decideKeep at DEFAULT_KEEP: the rows behind the paragraph", () => {
+    const f = (severity: RawFinding["severity"]): RawFinding => ({
+      id: "f1", concern: "correctness", file: "a.ts", lineStart: 10, lineEnd: 12, severity,
+      title: "t", rationale: "r", suggestedFix: null, reviewerConfidence: 0.7, hunkIndex: 0,
+    });
+    const v = (outcome: VerifierVerdict["outcome"], verifierConfidence: number, unverified = false): VerifierVerdict => ({
+      findingId: "f1", outcome, verifierConfidence, reasoning: "x", unverified,
+    });
+    const row = (verdict: VerifierVerdict, severity: RawFinding["severity"], votes: number) => {
+      const d = decideKeep(verdict, f(severity), votes, DEFAULT_KEEP);
+      return { keep: d.keep, keptBy: d.keptBy, droppedBy: d.droppedBy };
+    };
+    expect(row(v("refuted", 0, true), "low", 1)).toEqual({ keep: true, keptBy: ["unverified-fallback"], droppedBy: null });
+    expect(row(v("refuted", 0.99), "critical", 3)).toEqual({ keep: false, keptBy: [], droppedBy: "refuted" });
+    expect(row(v("upheld", 0.59), "critical", 3)).toEqual({ keep: false, keptBy: [], droppedBy: "low-confidence" });
+    expect(row(v("upheld", 0.6), "low", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
+    expect(row(v("upheld", 0.6), "medium", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
+    expect(row(v("upheld", 0.6), "info", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
+    expect(row(v("upheld", 0.6), "low", 2)).toEqual({ keep: true, keptBy: ["verifier", "votes>=2"], droppedBy: null });
+    expect(row(v("upheld", 0.6), "high", 1)).toEqual({ keep: true, keptBy: ["verifier", "high-severity"], droppedBy: null });
+    expect(row(v("upheld", 0.6), "critical", 1)).toEqual({ keep: true, keptBy: ["verifier", "high-severity"], droppedBy: null });
+    expect(row(v("upheld", 0.6), "critical", 2)).toEqual({ keep: true, keptBy: ["verifier", "votes>=2", "high-severity"], droppedBy: null });
+  });
+});
+
+describe("README: no line is a wall of text", () => {
+  test("no line holds more than 250 words", () => {
+    const over = readme()
+      .map((text, i) => ({ line: i + 1, words: text.split(/\s+/).filter((w) => w !== "").length }))
+      .filter((l) => l.words > 250);
+    expect(over).toEqual([]);
   });
 });
 
@@ -364,9 +455,9 @@ describe("README Limitations state what the round B12 pins show (I-N5, I-N2)", (
     for (const sentence of [
       "it is read as a hunk of that file: when message lines come before it, that whole section is listed and not reviewed; when it is the message's first line, the message lines after it are read as that hunk: reviewed when they read as diff lines, else that whole section is listed and not reviewed.",
       "With `--output-indicator-new` or `--output-indicator-old` set to a space, git marks the added or removed lines with a space, so they are read as context: not reviewed as changes, and no gap is listed unless a hunk is left with no added or removed line (then its section is listed).",
-      "Real git output can pay for this: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it), `git show` of an annotated tag (its message is not indented), and other `--pretty` formats and options that add text at column 0 (`--numstat` is one). The outside gap itself takes no hunk out of the review, and a run that lists one is never `success`.",
+      "Real git output can make such a gap: a `git format-patch` mail whose body holds a line that is not indented, `git log -p --format=%B` or `--format=%s` output, `--submodule=log` or `--submodule=diff` output (also the config `diff.submodule=log`, under which plain `git diff` prints it), `git show` of an annotated tag (its message is not indented), and other `--pretty` formats and options that add text at column 0 (`--numstat` is one). The outside gap itself takes no hunk out of the review, and a run that lists one is never `success`.",
       "In a hand-edited hunk, lines that follow the counts behind a blank line are not reviewed: those that start with `+` or `-` are listed under Coverage gaps (the count can be too low, see below), and those that start with a space are dropped with no trace.",
-      "The count can be too low: a removed line that git prints as `---` or `-- `, and, in a section whose first hunk header is not read, a line that starts with `--- ` or `+++ `, is read as a separator or a file path and is not counted.",
+      "The count can be too low: outside every hunk, a removed line that git prints as `---` or `-- `, and, in a section whose first hunk header is not read, a line that starts with `--- ` or `+++ `, is read as a separator or a file path and is not counted.",
       "A hunk header whose function text (what git copies after the closing `@@`) holds a lone carriage return is not read as one: that line is listed, so are the changed lines below it (the count can be too low, see above), and nothing of that hunk is reviewed; function text that holds U+2028 or U+2029 is read.",
     ]) {
       expect(text).toContain(sentence);
@@ -388,6 +479,31 @@ describe("README Limitations state what the round B14 pins show (part b)", () =>
       "A node that calls a model and gets an answer also records the model and its token counts; the record of a node that fails holds neither.",
     ]) {
       expect(text).toContain(sentence);
+    }
+  });
+});
+
+describe("README: Bun's own lines on stderr (F1-4)", () => {
+  test("`bun run review` on an empty file prints Bun's command line and its exit line around the tool's one line; `--silent` leaves both out", () => {
+    expect(readFileSync(README, "utf8")).toContain("`bun run` adds lines of its own to stderr: the command it starts and, after some exit codes, a line such as `error: script \"review\" exited with code 1`. The line counts given here are the tool's own; `bun run --silent review <file>` leaves Bun's lines out.");
+    const dir = mkdtempSync(join(tmpdir(), "quorum-bun-lines-"));
+    try {
+      const empty = join(dir, "empty.diff");
+      writeFileSync(empty, "");
+      const { FORCE_COLOR: _drop, ...rest } = process.env;
+      const env = { ...rest, NO_COLOR: "1" };
+      const go = (args: string[]) => {
+        const r = spawnSync(process.execPath, args, { env, encoding: "utf8" });
+        return { code: r.status, stdout: r.stdout, stderr: r.stderr.split("\n").map((l) => l.replace(/\r$/, "")).filter((l) => l !== "") };
+      };
+      const loud = go(["run", "review", empty]);
+      expect({ code: loud.code, stdout: loud.stdout, n: loud.stderr.length }).toEqual({ code: 1, stdout: "", n: 3 });
+      expect(loud.stderr[0]!.startsWith("$ bun src/cli/review.ts")).toBe(true);
+      expect(loud.stderr[1]).toBe("no reviewable hunk found in the input");
+      expect(loud.stderr[2]).toBe('error: script "review" exited with code 1');
+      expect(go(["run", "--silent", "review", empty])).toEqual({ code: 1, stdout: "", stderr: ["no reviewable hunk found in the input"] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
