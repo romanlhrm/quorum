@@ -326,7 +326,7 @@ describe("README exit codes (C6-I1)", () => {
 });
 
 describe("README: the keep rule next to the demo", () => {
-  test("the README states the threshold, the vote floor and the three keptBy names the shipped settings produce", () => {
+  test("the README names the threshold, the vote floor and the kept-by names of DEFAULT_KEEP", () => {
     const text = readFileSync(README, "utf8");
     const t = DEFAULT_KEEP.confidenceThreshold;
     for (const s of [
@@ -341,7 +341,31 @@ describe("README: the keep rule next to the demo", () => {
     }
   });
 
-  test("decideKeep at DEFAULT_KEEP gives the nine rows the paragraph describes", () => {
+  test("the paragraph's clauses are in the README as written, and DEFAULT_KEEP is the 0.6 and the two they state", () => {
+    expect(DEFAULT_KEEP).toEqual({ confidenceThreshold: 0.6, voteFloor: 2 });
+    const text = readFileSync(README, "utf8");
+    for (const s of [
+      "The `_Kept by` line names what kept a finding.",
+      "A finding the verifier refuted is dropped, and so is one it upheld with a confidence below 0.6.",
+      "One it upheld at 0.6 or more (`verifier`) is kept only with a second signal: two or more votes (`votes>=2`), or a severity of critical or high (`high-severity`).",
+      "A finding the verifier failed on is kept and marked unverified (`unverified-fallback`).",
+    ]) {
+      expect(text).toContain(s);
+    }
+  });
+
+  test("the demo sentence is tied to the demo block's two `_Kept by` lines", () => {
+    expect(readFileSync(README, "utf8")).toContain("Here the injection has both signals and the null dereference has only its severity.");
+    const block = between(readme(), "<!-- demo:start -->", "<!-- demo:end -->");
+    const keptUnder = (word: string): string | undefined => {
+      const at = block.findIndex((l) => l.startsWith("### ") && l.includes(` ${word} · `));
+      return block.slice(at + 1).find((l) => l.startsWith("_Kept by"));
+    };
+    expect(keptUnder("critical")).toStartWith("_Kept by verifier, votes>=2, high-severity ·");
+    expect(keptUnder("high")).toStartWith("_Kept by verifier, high-severity ·");
+  });
+
+  test("decideKeep at DEFAULT_KEEP: the rows behind the paragraph", () => {
     const f = (severity: RawFinding["severity"]): RawFinding => ({
       id: "f1", concern: "correctness", file: "a.ts", lineStart: 10, lineEnd: 12, severity,
       title: "t", rationale: "r", suggestedFix: null, reviewerConfidence: 0.7, hunkIndex: 0,
@@ -358,6 +382,7 @@ describe("README: the keep rule next to the demo", () => {
     expect(row(v("upheld", 0.59), "critical", 3)).toEqual({ keep: false, keptBy: [], droppedBy: "low-confidence" });
     expect(row(v("upheld", 0.6), "low", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
     expect(row(v("upheld", 0.6), "medium", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
+    expect(row(v("upheld", 0.6), "info", 1)).toEqual({ keep: false, keptBy: [], droppedBy: "keep-rule" });
     expect(row(v("upheld", 0.6), "low", 2)).toEqual({ keep: true, keptBy: ["verifier", "votes>=2"], droppedBy: null });
     expect(row(v("upheld", 0.6), "high", 1)).toEqual({ keep: true, keptBy: ["verifier", "high-severity"], droppedBy: null });
     expect(row(v("upheld", 0.6), "critical", 1)).toEqual({ keep: true, keptBy: ["verifier", "high-severity"], droppedBy: null });

@@ -416,6 +416,26 @@ describe("README: the path a file with hunks is reported under, over every commi
   });
 });
 
+describe("README: the review command applies the keep rule's threshold, 0.6 (F1-7)", () => {
+  const upheldAt = (confidence: number): LLMProvider => {
+    const base = scripted();
+    return {
+      complete: (req, schema) => {
+        if (req.role !== "verifier") return base.complete(req, schema);
+        const parsed = { outcome: "upheld", confidence, reasoning: "r" };
+        return Promise.resolve({ parsed: schema.parse(parsed), raw: JSON.stringify(parsed), usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1, model: "m", stopReason: "end_turn", attempts: 1, providerMode: "replay" });
+      },
+    };
+  };
+  const oneHunk = HEAD + "@@ -1 +1 @@\n-a\n+b\n";
+  test("a high finding upheld at 0.6 is kept, by `verifier, high-severity`; at 0.59 it is dropped and listed under the threshold heading, with no `_Kept by` line", async () => {
+    await run(oneHunk, upheldAt(0.6));
+    expect({ kept: out.split("\n").filter((l) => l.startsWith("_Kept by verifier, high-severity")).length, below: out.includes("Upheld below the confidence threshold") }).toEqual({ kept: 1, below: false });
+    await run(oneHunk, upheldAt(0.59));
+    expect({ keptBy: out.includes("_Kept by"), below: out.includes("Upheld below the confidence threshold") }).toEqual({ keptBy: false, below: true });
+  });
+});
+
 describe("README: the trace record of a failed node (round B14, BI5-B3)", () => {
   test("a reviewer that throws: its record has status failed, no model, no token counts; the nodes that answered record both", async () => {
     let reviewers = 0;
@@ -461,7 +481,7 @@ describe("README: the `-- ` line that ends a format-patch mail is read as a remo
   test("the reviewer of that hunk is sent the line: its window ends with `   · - - `", () => {
     const d = parseDiff(readFileSync("tests/fixtures/git/format-patch-nonascii-subject.diff", "utf8"));
     const file = d.files[0]!;
-    expect(renderHunkWindow(file.newPath ?? "",file.hunks[0]!).split("\n").at(-1)).toBe("   · - - ");
+    expect(renderHunkWindow(file.newPath ?? "", file.hunks[0]!).split("\n").at(-1)).toBe("   · - - ");
   });
 
   test("format-patch-no-signature: no line equals `-- `, one file, one hunk ending on an added line, header counts met, no gap", () => {
