@@ -291,6 +291,14 @@ describe("hexagonal boundary — the domain depends only inward", () => {
     ]) {
       expect({ sample, violations: violations(at, sample) }).toEqual({ sample, violations: [] });
     }
+    // Known limits of the scan, stated in the README: an import written to get past it is not caught.
+    for (const sample of [
+      'import { a } from /* c */ "../../adapters/llm/make-provider.ts";',
+      'import /* c */ "../../adapters/llm/make-provider.ts";',
+      'import { a } from "../../adapters/my adapter/make-provider.ts";',
+    ]) {
+      expect({ sample, violations: violations(at, sample) }).toEqual({ sample, violations: [] });
+    }
     let specifiers = 0;
     for (const file of domainFiles) {
       const text = readFileSync(file, "utf8");

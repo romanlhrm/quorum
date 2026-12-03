@@ -87,7 +87,7 @@ The planner chose security and correctness for this hunk. Both reviewers flagged
 
 ## Architecture: ports and adapters
 
-The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK lives in an adapter, and the domain does no filesystem IO: adapters and the two CLI entry points do. An architecture test scans `src/domain/**` and fails if a file there imports anything but `zod` and other domain files, in any import form (`from`, a bare `import`, `import()`, `require()`), or names the `Bun` global.
+The domain depends only on ports (`LLMProvider`, `Clock`). The Anthropic SDK lives in an adapter, and the domain does no filesystem IO: adapters and the two CLI entry points do. An architecture test scans the text of the `.ts` files under `src/domain` and fails on a plainly written import of anything but `zod` or another domain file, on a plainly written `import()` or `require()` call, and on the name `Bun`. It is a text scan made to catch a slip: an import written to get past it (for example with a comment inside the statement, or a path that holds a space) is not caught.
 
 ```
 src/
