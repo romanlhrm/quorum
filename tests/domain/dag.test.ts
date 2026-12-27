@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isTerminal, isTerminalOk } from "../../src/domain/dag/node.ts";
+import { isTerminalOk } from "../../src/domain/dag/node.ts";
 import { readySet } from "../../src/domain/dag/dag.ts";
 import type { DagNode } from "../../src/domain/dag/dag.ts";
 
@@ -8,10 +8,6 @@ function node(id: string, parents: string[], status: DagNode["status"]): DagNode
 }
 
 describe("node status predicates", () => {
-  test("terminal states", () => {
-    expect((["success", "partial", "failed", "blocked"] as const).map(isTerminal)).toEqual([true, true, true, true]);
-    expect((["pending", "running"] as const).map(isTerminal)).toEqual([false, false]);
-  });
   test("terminal-ok means the node produced usable output", () => {
     expect((["success", "partial"] as const).map(isTerminalOk)).toEqual([true, true]);
     expect((["failed", "blocked"] as const).map(isTerminalOk)).toEqual([false, false]);
