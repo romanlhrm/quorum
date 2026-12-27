@@ -1,32 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { counterClock } from "../../src/adapters/system-clock.ts";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
+import { loadCases as loadDatasetCases } from "../../src/cli/eval.ts";
 import { DEFAULT_KEEP } from "../../src/config.ts";
-import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
-import type { Clock } from "../../src/domain/ports/clock.ts";
-import { TruthManifest } from "../../src/domain/schemas/eval.ts";
-import { runEval, type EvalCase } from "../../src/eval/run-eval.ts";
+import { runEval } from "../../src/eval/run-eval.ts";
 
 const DIR = "eval/dataset";
 
-function loadCases(): EvalCase[] {
-  return readdirSync(DIR)
-    .filter((f) => f.endsWith(".diff"))
-    .map((f) => f.slice(0, -5))
-    .sort()
-    .map((name) => ({
-      name,
-      diff: parseDiff(readFileSync(join(DIR, `${name}.diff`), "utf8")),
-      truth: TruthManifest.parse(JSON.parse(readFileSync(join(DIR, `${name}.truth.json`), "utf8"))),
-    }));
-}
-
-function counterClock(): Clock {
-  let t = 0;
-  return { now: () => (t += 1) };
-}
+const loadCases = () => loadDatasetCases(DIR); // the loader is the eval CLI's own
 
 describe("eval with fixtures that do not match", () => {
   test("runEval rejects on an empty fixtures directory", async () => {

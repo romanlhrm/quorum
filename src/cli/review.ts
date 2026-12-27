@@ -3,12 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeProvider, resolveMode } from "../adapters/llm/make-provider.ts";
 import { writeTrace } from "../adapters/io/trace-writer.ts";
-import { systemClock } from "../adapters/system-clock.ts";
+import { counterClock, systemClock } from "../adapters/system-clock.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_FIXTURES_DIR, DEFAULT_KEEP } from "../config.ts";
 import { reviewableHunks } from "../domain/diff/hunk-lookup.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
 import { runReview, type ReviewOutcome } from "../domain/orchestrator.ts";
-import type { Clock } from "../domain/ports/clock.ts";
 import { isFatal, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { oneLine, renderReportMarkdown } from "../render/report-markdown.ts";
 import { renderTraceSummary } from "../render/trace-summary.ts";
@@ -16,12 +15,6 @@ import { errorLabel, internalError } from "./internal-error.ts";
 
 const REPLAY_HINT =
   "Replay mode only knows the committed examples. To review your own diff run it live: PROVIDER=live ANTHROPIC_API_KEY=<key> bun run review <diff-file>";
-
-/** Deterministic counter clock — keeps replay traces stable (no wall time). */
-function counterClock(): Clock {
-  let t = 0;
-  return { now: () => (t += 1) };
-}
 
 async function run(
   argv: string[],
