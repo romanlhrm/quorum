@@ -40,13 +40,12 @@ function buildPrompt(hunks: EnumeratedHunk[]): string {
 export async function plan(
   diff: Diff,
   provider: LLMProvider,
-  opts: { maxTokens?: number } = {},
 ): Promise<{ tasks: ReviewTask[]; refused: Array<{ file: string; hunkIndex: number }> }> {
   const hunks = enumerateHunks(diff);
   if (hunks.length === 0) return { tasks: [], refused: [] };
 
   const result = await provider.complete(
-    { role: "planner", system: PLANNER_SYSTEM, user: buildPrompt(hunks), maxTokens: opts.maxTokens ?? 4096 },
+    { role: "planner", system: PLANNER_SYSTEM, user: buildPrompt(hunks), maxTokens: 4096 },
     PlannerOutput,
   );
 

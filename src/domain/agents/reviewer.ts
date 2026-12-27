@@ -24,14 +24,13 @@ export async function review(
   task: ReviewTask,
   hunk: Hunk,
   provider: LLMProvider,
-  opts: { maxTokens?: number } = {},
 ): Promise<{ findings: RawFinding[]; rejected: Array<{ lineStart: number; lineEnd: number; title: string }> }> {
   const result = await provider.complete(
     {
       role: "reviewer",
       system: reviewerSystem(task.concern),
       user: `${renderHunkWindow(task.file, hunk)}\n\nReport ${task.concern} issues in the changed lines above.`,
-      maxTokens: opts.maxTokens ?? 4096,
+      maxTokens: 4096,
     },
     ReviewerOutput,
   );
