@@ -63,6 +63,9 @@ export class AnthropicProvider implements LLMProvider {
     let attempts = 0;
     let userContent = req.user;
     let lastError: unknown;
+    // Every call is billed, so a rejected answer's tokens count too.
+    let inputTokens = 0;
+    let outputTokens = 0;
 
     while (attempts <= this.maxSchemaRetries) {
       attempts++;
@@ -73,6 +76,8 @@ export class AnthropicProvider implements LLMProvider {
         messages: [{ role: "user", content: userContent }],
         output_config: { effort: tier.effort, format: { type: "json_schema", schema: schemaJson } },
       });
+      inputTokens += msg.usage.input_tokens;
+      outputTokens += msg.usage.output_tokens;
 
       if (msg.stop_reason === "refusal") {
         // Non-retryable — refusing again wastes calls.
@@ -85,7 +90,7 @@ export class AnthropicProvider implements LLMProvider {
         return {
           parsed,
           raw,
-          usage: { inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens },
+          usage: { inputTokens, outputTokens },
           latencyMs: this.clock.now() - start,
           model: msg.model,
           stopReason: msg.stop_reason,

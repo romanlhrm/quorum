@@ -121,6 +121,24 @@ describe("AnthropicProvider", () => {
     expect(seen[1]).toContain("invalid"); // the retry prompt carries the validation error
   });
 
+  // [input, output] tokens of each call; every answer but the last fails the schema.
+  for (const sizes of [[[50, 12]], [[50, 12], [90, 7]], [[50, 12], [90, 7], [200, 31]]] as const) {
+    test(`usage is the sum over every call (${sizes.length})`, async () => {
+      let i = 0;
+      const create: MessageCreator = async () => {
+        const [input_tokens, output_tokens] = sizes[i++]!;
+        const answer = i === sizes.length ? 7 : "bad";
+        return { ...msg(JSON.stringify({ answer })), usage: { input_tokens, output_tokens } };
+      };
+      const res = await new AnthropicProvider(create, fakeClock()).complete(req, schema);
+      expect(res.attempts).toBe(sizes.length);
+      expect(res.usage).toEqual({
+        inputTokens: sizes.reduce((sum, [input]) => sum + input, 0),
+        outputTokens: sizes.reduce((sum, [, output]) => sum + output, 0),
+      });
+    });
+  }
+
   test("a refusal stop_reason fails immediately and is not retried", async () => {
     let calls = 0;
     const create: MessageCreator = async () => {
