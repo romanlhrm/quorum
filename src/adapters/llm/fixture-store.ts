@@ -33,7 +33,6 @@ export const FixtureSchema = z
   .strict();
 
 export type Fixture = z.infer<typeof FixtureSchema>;
-export type FixtureResponse = Fixture["response"];
 
 export function fixturePath(dir: string, hash: string): string {
   return join(dir, `${hash}.json`);

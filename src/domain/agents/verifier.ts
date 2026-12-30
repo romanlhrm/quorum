@@ -33,10 +33,9 @@ export async function verify(
   finding: RawFinding,
   hunk: Hunk,
   provider: LLMProvider,
-  opts: { maxTokens?: number } = {},
 ): Promise<VerifierVerdict> {
   const result = await provider.complete(
-    { role: "verifier", system: VERIFIER_SYSTEM, user: buildPrompt(finding, hunk), maxTokens: opts.maxTokens ?? 2048 },
+    { role: "verifier", system: VERIFIER_SYSTEM, user: buildPrompt(finding, hunk), maxTokens: 2048 },
     VerifierOutput,
   );
   return {

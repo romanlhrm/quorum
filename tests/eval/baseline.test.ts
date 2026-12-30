@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { loadCases as loadDatasetCases, MATCH_TOLERANCE } from "../../src/cli/eval.ts";
+import { counterClock } from "../../src/adapters/system-clock.ts";
 import { ReplayProvider } from "../../src/adapters/llm/replay-provider.ts";
 import { resolveRequest } from "../../src/adapters/llm/resolve.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_KEEP } from "../../src/config.ts";
 import { parseDiff } from "../../src/domain/diff/parse-diff.ts";
 import { runReview } from "../../src/domain/orchestrator.ts";
-import type { Clock } from "../../src/domain/ports/clock.ts";
 import type { LLMProvider } from "../../src/domain/ports/llm-provider.ts";
 import { runEval, type EvalResult } from "../../src/eval/run-eval.ts";
 
@@ -14,11 +14,6 @@ const DIR = "eval/dataset";
 const BASELINE = "eval/baseline.json";
 const FIXTURES = "fixtures/llm";
 const loadCases = () => loadDatasetCases(DIR); // the loader and the tolerance are the eval CLI's own
-
-function counterClock(): Clock {
-  let t = 0;
-  return { now: () => (t += 1) };
-}
 
 /** A baseline file that is missing is an error, never a pass. */
 function readBaseline(): EvalResult {

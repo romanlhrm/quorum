@@ -13,12 +13,7 @@
  */
 export type NodeStatus = "pending" | "running" | "success" | "partial" | "failed" | "blocked";
 
-const TERMINAL = new Set<NodeStatus>(["success", "partial", "failed", "blocked"]);
 const TERMINAL_OK = new Set<NodeStatus>(["success", "partial"]);
-
-export function isTerminal(s: NodeStatus): boolean {
-  return TERMINAL.has(s);
-}
 
 export function isTerminalOk(s: NodeStatus): boolean {
   return TERMINAL_OK.has(s);

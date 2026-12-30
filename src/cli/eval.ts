@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeProvider, resolveMode } from "../adapters/llm/make-provider.ts";
-import { systemClock } from "../adapters/system-clock.ts";
+import { counterClock, systemClock } from "../adapters/system-clock.ts";
 import { DEFAULT_CONCURRENCY, DEFAULT_FIXTURES_DIR, DEFAULT_KEEP } from "../config.ts";
 import { parseDiff } from "../domain/diff/parse-diff.ts";
-import type { Clock } from "../domain/ports/clock.ts";
 import { isFatal, type LLMProvider } from "../domain/ports/llm-provider.ts";
 import { TruthManifest } from "../domain/schemas/eval.ts";
 import { runEval, type EvalCase, type EvalResult } from "../eval/run-eval.ts";
@@ -38,11 +37,6 @@ export function loadCases(dir: string): EvalCase[] {
 /** The baseline's JSON with each character of the report's control class as a \u escape, line by line so the layout's newlines stay: `cat` or `git diff` of the file prints none raw, and it parses to the same value. */
 function baselineJson(result: EvalResult): string {
   return JSON.stringify(result, null, 2).split("\n").map((l) => l.replace(CONTROL, (run) => [...run].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""))).join("\n");
-}
-
-function counterClock(): Clock {
-  let t = 0;
-  return { now: () => (t += 1) };
 }
 
 async function run(

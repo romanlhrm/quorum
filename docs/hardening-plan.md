@@ -161,10 +161,10 @@ export type DropReason = z.infer<typeof DropReason>;
 export interface KeepDecision { keep: boolean; keptBy: string[]; droppedBy: DropReason | null }
 
 // src/domain/agents/reviewer.ts
-export function review(task, hunk, provider, opts?): Promise<{ findings: RawFinding[]; rejected: Array<{ lineStart: number; lineEnd: number; title: string }> }>;
+export function review(task, hunk, provider): Promise<{ findings: RawFinding[]; rejected: Array<{ lineStart: number; lineEnd: number; title: string }> }>;
 
 // src/domain/agents/planner.ts
-export function plan(diff, provider, opts?): Promise<{ tasks: ReviewTask[]; refused: Array<{ file: string; hunkIndex: number }> }>;
+export function plan(diff, provider): Promise<{ tasks: ReviewTask[]; refused: Array<{ file: string; hunkIndex: number }> }>;
 
 // src/domain/agents/same-issue.ts  (new; the only file that defines these)
 export interface IssueLike { file: string; lineStart: number; lineEnd: number; title: string }
